@@ -200,3 +200,38 @@ test("exports all supported framework and language combinations through the save
   await expect.poll(() => page.evaluate(() => localStorage.getItem("export-write"))).not.toBeNull();
 
 });
+
+
+test("creates a named scenario in a selected nested category", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("scenario-directory", "C:/scenario-files");
+    const categories = ["認証"];
+    Object.defineProperty(window, "__TAURI_INTERNALS__", { value: {
+      invoke: async (command: string, args?: Record<string, unknown>) => {
+        if (command === "list_scenario_files") return [];
+        if (command === "list_scenario_categories") return categories;
+        if (command === "create_scenario_category") {
+          localStorage.setItem("category-request", JSON.stringify(args));
+          categories.push(String(args?.category) + "/" + String(args?.name));
+          return;
+        }
+        if (command === "plugin:dialog|save") {
+          localStorage.setItem("scenario-save-options", JSON.stringify(args?.options));
+          return null;
+        }
+        throw new Error("Unsupported command: " + command);
+      },
+    } });
+  });
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "＋ 新しいシナリオ", exact: true })).toBeDisabled();
+  await page.getByLabel("作成先分類").selectOption("認証");
+  await page.getByLabel("新規分類名").fill("正常系");
+  await page.getByRole("button", { name: "＋ 分類作成" }).click();
+  await expect(page.getByLabel("作成先分類").locator("option", { hasText: "認証/正常系" })).toHaveCount(1);
+  expect(JSON.parse(await page.evaluate(() => localStorage.getItem("category-request")!))).toMatchObject({ category: "認証", name: "正常系" });
+  await page.getByLabel("作成先分類").selectOption("認証/正常系");
+  await page.getByLabel("新規シナリオ名").fill("ログイン成功");
+  await page.getByRole("button", { name: "＋ 新しいシナリオ", exact: true }).click();
+  await expect(page.getByLabel("シナリオ名", { exact: true })).toHaveValue("ログイン成功");
+});
