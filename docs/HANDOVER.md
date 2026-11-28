@@ -11,6 +11,9 @@
 
 ## 最新コミット情報
 
+- CI #132（run 46182705593、develop検証HEAD `4869153a26a1f8e8fe21377f7bb4aa1bb71aaa32`）は失敗。frontend/rust成功、portableはWindows releaseビルド・Chromium同梱まで成功し、ZIPを別フォルダーに展開するPowerShell 5.1 `Expand-Archive` が `Cannot find an overload for "ExtractToDirectory" and the argument count: "3"` で停止。スモークテスト未到達、Artifactなし。回避として `scripts/build-portable.ps1` の展開をWindows標準 `tar.exe -xf` に変更（コミット `2afe15f1a08fe7db02aab16d38425271c2a6302d`）。変更後のテスト・ビルド・CIは未実行。次はユーザー手動CIでportable=trueを実行し、ZIP展開後スモークテスト結果を確認する。実機Tauri GUIとRust cargo testは未検証。
+
+
 - Phase 6: `8aeb0bcd29a33e0ccd18366f2caf01e17dfb0f93`, `5f44c08f04925356cb1c12cdba16621b409c3bca`。ZIPをリポジトリ外の空白付き一時フォルダーへ展開し、EXE存在と同梱Node/Chromiumによるdata URL移動・入力・クリック・文字列確認・全ノード完了・終了コードを検証する処理を追加。60秒タイムアウト時はtaskkillを試行。GUI/Tauri IPCや実機起動は対象外。今回テスト・ビルド・CI未実行。次は手動CI portable=trueで検証、実機操作確認、ライセンス整備。CI #131の既存ZIPは変更なし。
 
 - **CI #131（run 46122378213）成功**：検証HEAD `4d621575b86c9ba884b0251a16ed695b0d9ef359`、手動 `workflow_dispatch` でfrontend・rust・portableの3ジョブ全成功。Vitest 76成功・2スキップ（78件）、GUI 67成功・12スキップ（79件）、TypeScript/Viteビルド成功、Rust cargo check成功。WindowsポータブルZIP生成・Artifact登録成功（`WebTestScenarioCreator-windows-x64`、Artifact ID 15255125038、約395.6MB、当初保存期間3日）。ZIPの配布先実機起動・記録・実行・デバッグ・停止、Rust単体テストは未検証。警告はViteのチャンクサイズおよびActionsのNode.js 20非推奨など。今回アプリコード変更なし、CI再実行なし。次はユーザーによるZIP展開後の実機検証とログ確認。最新HEADはこの文書コミットによって移動するため、CI成功は上記検証SHAに対する結果として扱う。
