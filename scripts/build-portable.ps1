@@ -48,7 +48,11 @@ Compress-Archive -Path $stage -DestinationPath $zip -CompressionLevel Optimal
 # Verify the actual archive after extraction outside the repository.
 $verify = Join-Path ([System.IO.Path]::GetTempPath()) ("scenario portable " + [guid]::NewGuid().ToString())
 try {
-    Expand-Archive -LiteralPath $zip -DestinationPath $verify
+    # PowerShell 5.1 Expand-Archive can fail on large ZIP archives because its
+    # internal ExtractToDirectory overload is unavailable on some .NET runtimes.
+    # tar.exe (bsdtar) is included with supported Windows versions and avoids it.
+    New-Item -ItemType Directory -Path $verify -Force | Out-Null
+    Invoke-Checked { & tar.exe -xf $zip -C $verify }
     $extracted = Join-Path $verify 'WebTestScenarioCreator'
     if (!(Test-Path (Join-Path $extracted 'WebTestScenarioCreator.exe') -PathType Leaf)) {
         throw 'Portable EXE missing from archive'
