@@ -76,6 +76,93 @@ async fn write_scenario_file(path: String, content: String) -> Result<(), String
     std::fs::write(file, content).map_err(|error| error.to_string())
 }
 
+fn valid_scenario_name(name: &str) -> Result<(), String> {
+    let stem = name.split('.').next().unwrap_or("").to_ascii_uppercase();
+    if name.is_empty() || name.trim() != name || name.ends_with('.') || name.starts_with('.')
+        || name.chars().any(|c| c.is_control() || "<>:\"/\\|?*".contains(c))
+        || matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL" | "COM1" | "COM2" | "COM3" | "COM4" | "COM5" | "COM6" | "COM7" | "COM8" | "COM9" | "LPT1" | "LPT2" | "LPT3" | "LPT4" | "LPT5" | "LPT6" | "LPT7" | "LPT8" | "LPT9") {
+        return Err("使用できない名前です".into());
+    }
+    Ok(())
+}
+
+fn category_path(base: &std::path::Path, category: &str) -> Result<std::path::PathBuf, String> {
+    let mut folder = base.to_path_buf();
+    if !category.is_empty() {
+        for part in category.split('/') {
+            valid_scenario_name(part)?;
+            folder.push(part);
+        }
+    }
+    let folder = folder.canonicalize().map_err(|e| e.to_string())?;
+    if !folder.starts_with(base) || !folder.is_dir() { return Err("分類フォルダーが不正です".into()); }
+    Ok(folder)
+}
+
+#[tauri::command]
+fn list_scenario_categories(directory: String) -> Result<Vec<String>, String> {
+    fn visit(base: &std::path::Path, folder: &std::path::Path, depth: usize, result: &mut Vec<String>) -> Result<(), String> {
+        if depth >= 8 || result.len() >= 2000 { return Ok(()); }
+        for entry in std::fs::read_dir(folder).map_err(|e| e.to_string())? {
+            let entry = entry.map_err(|e| e.to_string())?;
+            if entry.file_type().map_err(|e| e.to_string())?.is_dir() && !entry.file_name().to_string_lossy().starts_with('.') {
+                let path = entry.path();
+                result.push(path.strip_prefix(base).map_err(|e| e.to_string())?.to_string_lossy().replace('\\', "/"));
+                visit(base, &path, depth + 1, result)?;
+            }
+        }
+        Ok(())
+    }
+    let base = std::fs::canonicalize(directory).map_err(|e| e.to_string())?;
+    let mut result = Vec::new();
+    visit(&base, &base, 0, &mut result)?;
+    Ok(result)
+}
+
+#[tauri::command]
+fn create_scenario_category(directory: String, category: String, name: String) -> Result<(), String> {
+    valid_scenario_name(&name)?;
+    let base = std::fs::canonicalize(directory).map_err(|e| e.to_string())?;
+    std::fs::create_dir(category_path(&base, &category)?.join(name)).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn relocate_scenario_file(directory: String, path: String, category: String, name: Option<String>) -> Result<String, String> {
+    let base = std::fs::canonicalize(directory).map_err(|e| e.to_string())?;
+    let original = std::path::Path::new(&path);
+    if !std::fs::symlink_metadata(original).map_err(|e| e.to_string())?.file_type().is_file() {
+        return Err("通常のシナリオファイルを指定してください".into());
+    }
+    let source = original.canonicalize().map_err(|e| e.to_string())?;
+    if !source.starts_with(&base) || !is_scenario_file(&source) { return Err("管理フォルダー外のファイルです".into()); }
+    let folder = category_path(&base, &category)?;
+    let mut bytes = std::fs::read(&source).map_err(|e| e.to_string())?;
+    let destination = if let Some(name) = name {
+        valid_scenario_name(&name)?;
+        let mut value: serde_json::Value = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+        let metadata = value.get_mut("metadata").and_then(|v| v.as_object_mut()).ok_or("メタデータがありません")?;
+        metadata.insert("name".into(), serde_json::Value::String(name.clone()));
+        bytes = serde_json::to_vec_pretty(&value).map_err(|e| e.to_string())?;
+        folder.join(format!("{name}.pflow"))
+    } else {
+        folder.join(source.file_name().ok_or("ファイル名がありません")?)
+    };
+    if destination == source { return Err("移動先または名前が現在と同じです".into()); }
+    // Exclusive creation prevents overwriting another scenario.
+    let mut output = std::fs::OpenOptions::new().write(true).create_new(true).open(&destination).map_err(|e| format!("移動先を作成できません: {e}"))?;
+    if let Err(e) = output.write_all(&bytes).and_then(|_| output.sync_all()) {
+        drop(output);
+        let _ = std::fs::remove_file(&destination);
+        return Err(e.to_string());
+    }
+    drop(output);
+    if let Err(e) = std::fs::remove_file(&source) {
+        let _ = std::fs::remove_file(&destination);
+        return Err(format!("元ファイルを移動できません: {e}"));
+    }
+    Ok(destination.to_string_lossy().into_owned())
+}
+
 #[derive(Default)]
 struct RunnerState {
     child: Mutex<Option<Arc<Mutex<Child>>>>,
@@ -373,7 +460,7 @@ pub fn run() {
         .manage(RunnerState::default())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
-        .invoke_handler(tauri::generate_handler![run_scenario, stop_scenario, runner_cleanup_pending, debug_control, list_scenario_files, read_scenario_file, write_scenario_file])
+        .invoke_handler(tauri::generate_handler![run_scenario, stop_scenario, runner_cleanup_pending, debug_control, list_scenario_files, read_scenario_file, write_scenario_file, list_scenario_categories, create_scenario_category, relocate_scenario_file])
         .build(tauri::generate_context!())
         .expect("error while building scenario studio")
         .run(|app, event| {
