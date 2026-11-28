@@ -1,6 +1,6 @@
 # 開発引き継ぎ（HANDOVER）
 
-> 更新日: 2026-11-28
+> 更新日: 2026-11-29
 > 対象ブランチ: `develop`
 > 最新HEADはGitHubのdevelopブランチで確認する。本書のコミット自身のSHAは事前記載しない。
 
@@ -10,6 +10,8 @@
 - Phase 5（品質確認）を並行して実施。その他の状態・完了条件は [ROADMAP.md](ROADMAP.md) を参照。
 
 ## 最新コミット情報
+
+- Phase 6: `8aeb0bcd29a33e0ccd18366f2caf01e17dfb0f93`, `5f44c08f04925356cb1c12cdba16621b409c3bca`。ZIPをリポジトリ外の空白付き一時フォルダーへ展開し、EXE存在と同梱Node/Chromiumによるdata URL移動・入力・クリック・文字列確認・全ノード完了・終了コードを検証する処理を追加。60秒タイムアウト時はtaskkillを試行。GUI/Tauri IPCや実機起動は対象外。今回テスト・ビルド・CI未実行。次は手動CI portable=trueで検証、実機操作確認、ライセンス整備。CI #131の既存ZIPは変更なし。
 
 - **CI #131（run 46122378213）成功**：検証HEAD `4d621575b86c9ba884b0251a16ed695b0d9ef359`、手動 `workflow_dispatch` でfrontend・rust・portableの3ジョブ全成功。Vitest 76成功・2スキップ（78件）、GUI 67成功・12スキップ（79件）、TypeScript/Viteビルド成功、Rust cargo check成功。WindowsポータブルZIP生成・Artifact登録成功（`WebTestScenarioCreator-windows-x64`、Artifact ID 15255125038、約395.6MB、当初保存期間3日）。ZIPの配布先実機起動・記録・実行・デバッグ・停止、Rust単体テストは未検証。警告はViteのチャンクサイズおよびActionsのNode.js 20非推奨など。今回アプリコード変更なし、CI再実行なし。次はユーザーによるZIP展開後の実機検証とログ確認。最新HEADはこの文書コミットによって移動するため、CI成功は上記検証SHAに対する結果として扱う。
 
