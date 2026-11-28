@@ -45,4 +45,16 @@ This is an unsigned development build, not a production release.
 $zip = Join-Path $out 'WebTestScenarioCreator-windows-x64.zip'
 if (Test-Path $zip) { Remove-Item -LiteralPath $zip -Force }
 Compress-Archive -Path $stage -DestinationPath $zip -CompressionLevel Optimal
+# Verify the actual archive after extraction outside the repository.
+$verify = Join-Path ([System.IO.Path]::GetTempPath()) ("scenario portable " + [guid]::NewGuid().ToString())
+try {
+    Expand-Archive -LiteralPath $zip -DestinationPath $verify
+    $extracted = Join-Path $verify 'WebTestScenarioCreator'
+    if (!(Test-Path (Join-Path $extracted 'WebTestScenarioCreator.exe') -PathType Leaf)) {
+        throw 'Portable EXE missing from archive'
+    }
+    Invoke-Checked { node (Join-Path $root 'scripts/test-portable.mjs') (Join-Path $extracted 'runtime') }
+} finally {
+    if (Test-Path $verify) { Remove-Item -LiteralPath $verify -Recurse -Force }
+}
 Write-Host "Portable archive: $zip"
