@@ -343,11 +343,12 @@ function Editor() {
       await openScenarioAt(p);
     } catch (e) { setMessage("読み込み失敗: " + String(e)); }
   }
+  const [newScenarioFolder, setNewScenarioFolder] = useState("");
   async function persist() {
     try {
       const s = snapshot(); const errors = validateGraph(s);
       if (errors.length) { setMessage(errors.join(" / ")); return; }
-      const p = path ?? await save({ defaultPath: s.metadata.name + ".pflow", filters: [{ name: "Scenario", extensions: ["pflow"] }] });
+      const p = path ?? await save({ defaultPath: (newScenarioFolder ? newScenarioFolder + "/" : "") + s.metadata.name + ".pflow", filters: [{ name: "Scenario", extensions: ["pflow"] }] });
       if (!p) return;
       await invoke("write_scenario_file", { path: p, content: JSON.stringify(s, null, 2) });
       setPath(p); setScenario(s); setMessage("保存しました: " + p);
@@ -525,7 +526,8 @@ function Editor() {
     window.addEventListener("pointerup", stop, { once: true });
   }, [logHeight]);
   const displayNodes = nodes.map(n => ({ ...n, className: nodeStatus[n.id] ? "debug-node debug-node--" + nodeStatus[n.id] : undefined }));
-  function createScenario(name?: string) {
+  function createScenario(name?: string, category = "") {
+    setNewScenarioFolder(name && directory ? [directory, category].filter(Boolean).join("/") : "");
     const next = fresh();
     if (name) next.metadata.name = name;
     replace(next); setPath(null); setUndoStack([]); setRedoStack([]); setNodeStatus({}); setRunOutcome(null); setLogs([]); setScreen("editor"); setMessage("新しいシナリオ");
