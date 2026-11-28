@@ -525,8 +525,10 @@ function Editor() {
     window.addEventListener("pointerup", stop, { once: true });
   }, [logHeight]);
   const displayNodes = nodes.map(n => ({ ...n, className: nodeStatus[n.id] ? "debug-node debug-node--" + nodeStatus[n.id] : undefined }));
-  function createScenario() {
-    replace(fresh()); setPath(null); setUndoStack([]); setRedoStack([]); setNodeStatus({}); setRunOutcome(null); setLogs([]); setScreen("editor"); setMessage("新しいシナリオ");
+  function createScenario(name?: string) {
+    const next = fresh();
+    if (name) next.metadata.name = name;
+    replace(next); setPath(null); setUndoStack([]); setRedoStack([]); setNodeStatus({}); setRunOutcome(null); setLogs([]); setScreen("editor"); setMessage("新しいシナリオ");
   }
   return <div className="app" data-theme={theme}>
     <header className="studio-header">
@@ -538,7 +540,7 @@ function Editor() {
       </nav>
       <div className="studio-header-actions">
         {screen === "home" && <>
-          <button disabled={busy} onClick={createScenario}>＋ 新規</button>
+          <button disabled={busy} onClick={() => createScenario()}>＋ 新規</button>
           <button disabled={busy} onClick={load}>↗ 開く</button>
         </>}
         {screen === "editor" && <>
