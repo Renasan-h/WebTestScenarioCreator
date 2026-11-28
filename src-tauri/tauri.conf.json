@@ -14,7 +14,8 @@
       {
         "title": "Web Test Scenario Creator",
         "width": 1300,
-        "height": 850
+        "height": 850,
+        "dragDropEnabled": false
       }
     ],
     "security": {
