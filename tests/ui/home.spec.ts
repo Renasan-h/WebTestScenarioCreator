@@ -202,7 +202,7 @@ test("exports all supported framework and language combinations through the save
 });
 
 
-test("creates a named scenario in a selected nested category", async ({ page }) => {
+test("creates a nested category through the modal", async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem("scenario-directory", "C:/scenario-files");
     const categories = ["認証"];
@@ -224,14 +224,45 @@ test("creates a named scenario in a selected nested category", async ({ page }) 
     } });
   });
   await page.goto("/");
-  await expect(page.getByRole("button", { name: "＋ 新しいシナリオ", exact: true })).toBeDisabled();
+  await page.getByRole("button", { name: "＋ カテゴリ追加" }).click();
   await page.getByLabel("作成先分類").selectOption("認証");
-  await page.getByLabel("新規分類名").fill("正常系");
-  await page.getByRole("button", { name: "＋ 分類作成" }).click();
-  await expect(page.getByLabel("作成先分類").locator("option", { hasText: "認証/正常系" })).toHaveCount(1);
+  await page.getByLabel("カテゴリ名").fill("正常系");
+  await page.getByRole("button", { name: "追加", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "カテゴリ追加" })).toHaveCount(0);
   expect(JSON.parse(await page.evaluate(() => localStorage.getItem("category-request")!))).toMatchObject({ category: "認証", name: "正常系" });
-  await page.getByLabel("作成先分類").selectOption("認証/正常系");
-  await page.getByLabel("新規シナリオ名").fill("ログイン成功");
-  await page.getByRole("button", { name: "＋ 新しいシナリオ", exact: true }).click();
-  await expect(page.getByLabel("シナリオ名", { exact: true })).toHaveValue("ログイン成功");
+  await page.getByRole("button", { name: "＋ カテゴリ追加" }).click();
+  await expect(page.getByLabel("作成先分類").locator("option", { hasText: "認証/正常系" })).toHaveCount(1);
+});
+
+
+test("scenario context menu confirms deletion and displays filename", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("scenario-directory", "C:/scenario-files");
+    let entries = [{ path: "C:/scenario-files/testfilename.pflow", name: "確認用", category: "未分類" }];
+    Object.defineProperty(window, "__TAURI_INTERNALS__", { value: {
+      invoke: async (command: string, args?: Record<string, unknown>) => {
+        if (command === "list_scenario_files") return entries;
+        if (command === "list_scenario_categories") return [];
+        if (command === "delete_scenario_file") {
+          localStorage.setItem("deleted-path", String(args?.path));
+          entries = [];
+          return;
+        }
+        throw new Error(command);
+      },
+    } });
+  });
+  await page.goto("/");
+  const item = page.getByRole("button", { name: "確認用", exact: true });
+  await expect(item.getByText("testfilename.pflow")).toBeVisible();
+  await item.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "ファイルを削除" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "キャンセル" }).click();
+  await expect(item).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("deleted-path"))).toBeNull();
+  await item.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "ファイルを削除" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "削除", exact: true }).click();
+  await expect(item).toHaveCount(0);
+  expect(await page.evaluate(() => localStorage.getItem("deleted-path"))).toBe("C:/scenario-files/testfilename.pflow");
 });
