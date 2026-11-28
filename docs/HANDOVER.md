@@ -11,6 +11,8 @@
 
 ## 最新コミット情報
 
+- TOP管理機能追加: `1db4e83854b6eb7d6ee9cc1e590488377af777b0`, `2b21346590f1661c3f36f79fc7e93386f3a4b543`, `fd2a632bfc8ac9991b4a27fa7b864ed967c6b3e8`。新規名入力、ルート分類作成、空分類表示、ドラッグ移動、ファイル名とメタデータ名変更、既存ファイル上書き拒否。テスト・ビルド未実行。次はGUI回帰テスト更新（新規名入力必須化）、実機確認、分類選択・入れ子作成・競合時の安全性改善。CI未起動。
+
 - ユーザー実機報告：通常のローカルrelease EXEで同梱runtimeなしエラー。修正 `246fdb2e9138860c9594718368a60bd366c229d7`、仕様 `cf4a98df25917d0bf1fdc014ff26571e3ee6cd32`。ビルド元src-tauri/target配下のEXEに限り、runtimeがない場合も既存のNode/sidecar/node_modulesを利用可能に変更。隣接runtime優先、不完全runtimeは拒否、移動したEXEは同梱必須。標準target以外のカスタム出力先は未対応。Windowsビルド・実機・テスト未実行、CI未起動。次は pnpm tauri build --no-bundle で実機再確認、単体EXE化は別途実装。
 
 - CI #132（run 46182705593、develop検証HEAD `4869153a26a1f8e8fe21377f7bb4aa1bb71aaa32`）は失敗。frontend/rust成功、portableはWindows releaseビルド・Chromium同梱まで成功し、ZIPを別フォルダーに展開するPowerShell 5.1 `Expand-Archive` が `Cannot find an overload for "ExtractToDirectory" and the argument count: "3"` で停止。スモークテスト未到達、Artifactなし。回避として `scripts/build-portable.ps1` の展開をWindows標準 `tar.exe -xf` に変更（コミット `2afe15f1a08fe7db02aab16d38425271c2a6302d`）。変更後のテスト・ビルド・CIは未実行。次はユーザー手動CIでportable=trueを実行し、ZIP展開後スモークテスト結果を確認する。実機Tauri GUIとRust cargo testは未検証。
