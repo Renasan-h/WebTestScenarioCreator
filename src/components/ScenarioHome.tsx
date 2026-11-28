@@ -17,7 +17,7 @@ type Props = {
   logs: string[];
   errors: string[];
   onSelect: (path: string) => void;
-  onNew: () => void;
+  onNew: (name: string) => void;
   onOpen: () => void;
   onEdit: () => void;
   onDebug: () => void;
@@ -26,8 +26,15 @@ type Props = {
 };
 
 type CategoryBranch = { scenarios: ScenarioEntry[]; children: Map<string, CategoryBranch> };
-function categoryTree(entries: ScenarioEntry[]): CategoryBranch {
+function categoryTree(entries: ScenarioEntry[], categories: string[]): CategoryBranch {
   const root: CategoryBranch = { scenarios: [], children: new Map() };
+  for (const category of categories) {
+    let current = root;
+    for (const name of category.split('/')) {
+      if (!current.children.has(name)) current.children.set(name, { scenarios: [], children: new Map() });
+      current = current.children.get(name)!;
+    }
+  }
   for (const entry of entries) {
     const names = (entry.category || "未分類").split("/").filter(Boolean);
     let current = root;
@@ -42,17 +49,22 @@ function categoryTree(entries: ScenarioEntry[]): CategoryBranch {
 function countCategory(branch: CategoryBranch): number {
   return branch.scenarios.length + [...branch.children.values()].reduce((count, child) => count + countCategory(child), 0);
 }
-function CategoryList({ branch, depth, selectedPath, onSelect }: { branch: CategoryBranch; depth: number; selectedPath: string | null; onSelect: (path: string) => void }) {
-  return <>{branch.scenarios.map(entry => <button key={entry.path} className={"scenario-list-item" + (selectedPath === entry.path ? " is-selected" : "")} onClick={() => onSelect(entry.path)} title={entry.path}><span>◇</span><span>{entry.name}</span></button>)}
+function CategoryList({ branch, depth, selectedPath, onSelect, prefix, onMove, disabled }: { branch: CategoryBranch; depth: number; selectedPath: string | null; onSelect: (path: string) => void; prefix: string; onMove: (path: string, category: string) => void; disabled: boolean }) {
+  return <>{branch.scenarios.map(entry => <button key={entry.path} className={"scenario-list-item" + (selectedPath === entry.path ? " is-selected" : "")} disabled={disabled} draggable={!disabled} onDragStart={e => { e.dataTransfer.setData("application/x-pflow", entry.path); e.dataTransfer.effectAllowed = "move"; }} onClick={() => onSelect(entry.path)} title={entry.path}><span>◇</span><span>{entry.name}</span></button>)}
     {[...branch.children.entries()].sort(([a], [b]) => a.localeCompare(b, "ja")).map(([name, child]) => <details key={name} open={depth < 1} className="scenario-category">
-      <summary>▸ {name} <small>{countCategory(child)}</small></summary>
-      <div className="scenario-tree-nested"><CategoryList branch={child} depth={depth + 1} selectedPath={selectedPath} onSelect={onSelect}/></div>
+      <summary onDragOver={e => { if (!disabled && e.dataTransfer.types.includes("application/x-pflow")) e.preventDefault(); }} onDrop={e => { e.preventDefault(); e.stopPropagation(); const path = e.dataTransfer.getData("application/x-pflow"); if (!disabled && path) onMove(path, prefix ? prefix + "/" + name : name === "未分類" ? "" : name); }}>▸ {name} <small>{countCategory(child)}</small></summary>
+      <div className="scenario-tree-nested"><CategoryList branch={child} depth={depth + 1} selectedPath={selectedPath} onSelect={onSelect} prefix={prefix ? prefix + "/" + name : name} onMove={onMove} disabled={disabled}/></div>
     </details>)}
   </>;
 }
 
 export function ScenarioHome({ directory, onDirectoryChange, selectedPath, scenario, busy, cleanupPending, stopping, message, logs, errors, onSelect, onNew, onOpen, onEdit, onDebug, onRun, onStop }: Props) {
   const [entries, setEntries] = useState<ScenarioEntry[]>([]);
+  const [categories, setCategories] = useState<string[]>([]);
+  const [newName, setNewName] = useState("");
+  const [categoryName, setCategoryName] = useState("");
+  const [renameName, setRenameName] = useState("");
+  const [changing, setChanging] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [reload, setReload] = useState(0);
@@ -62,6 +74,7 @@ export function ScenarioHome({ directory, onDirectoryChange, selectedPath, scena
     if (!directory) { setEntries([]); setError(""); return; }
     let cancelled = false;
     setLoading(true);
+    void invoke<string[]>("list_scenario_categories", { directory }).then(result => { if (!cancelled) setCategories(Array.isArray(result) ? result : []); }).catch(() => { if (!cancelled) setCategories([]); });
     invoke<ScenarioEntry[]>("list_scenario_files", { directory })
       .then(result => { if (!cancelled) { setEntries(result); setError(""); } })
       .catch(reason => { if (!cancelled) { setEntries([]); setError("シナリオの検索に失敗しました: " + String(reason)); } })
@@ -76,8 +89,22 @@ export function ScenarioHome({ directory, onDirectoryChange, selectedPath, scena
     return entries;
   }, [entries, selectedPath, scenario.metadata.name]);
 
-  const tree = useMemo(() => categoryTree(allEntries.filter(entry => entry.name.toLocaleLowerCase().includes(query.toLocaleLowerCase()) || entry.category.toLocaleLowerCase().includes(query.toLocaleLowerCase()))), [allEntries, query]);
+  const tree = useMemo(() => categoryTree(allEntries.filter(entry => entry.name.toLocaleLowerCase().includes(query.toLocaleLowerCase()) || entry.category.toLocaleLowerCase().includes(query.toLocaleLowerCase())), categories), [allEntries, query, categories]);
 
+  async function mutate(action: () => Promise<void>) {
+    if (busy || changing || !directory) return;
+    setChanging(true); setError("");
+    try { await action(); setReload(v => v + 1); }
+    catch (reason) { setError("変更失敗: " + String(reason)); }
+    finally { setChanging(false); }
+  }
+  function move(path: string, category: string, name?: string) {
+    if (!entries.some(entry => entry.path === path)) return;
+    void mutate(async () => {
+      const next = await invoke<string>("relocate_scenario_file", { directory, path, category, name: name ?? null });
+      if (selectedPath === path) onSelect(next);
+    });
+  }
   async function pickDirectory() {
     if (busy) return;
     try {
@@ -100,9 +127,13 @@ export function ScenarioHome({ directory, onDirectoryChange, selectedPath, scena
         {loading && <p>シナリオを読み込み中…</p>}
         {error && <p className="home-error" role="alert">{error}</p>}
         {!loading && countCategory(tree) === 0 && <p>一覧が空です。ディレクトリを指定するか、ファイルを開いてください。</p>}
-        <CategoryList branch={tree} depth={0} selectedPath={selectedPath} onSelect={onSelect}/>
+        <div onDragOver={e => { if (!busy && !changing) e.preventDefault(); }} onDrop={e => { e.preventDefault(); const path = e.dataTransfer.getData("application/x-pflow"); if (path) move(path, ""); }}>未分類へ移動</div>
+        <CategoryList branch={tree} depth={0} selectedPath={selectedPath} onSelect={onSelect} prefix="" onMove={move} disabled={busy || changing}/>
       </div>
-      <button className="home-new-button" disabled={busy} onClick={onNew}>＋ 新しいシナリオ</button>
+      <input aria-label="新規分類名" value={categoryName} onChange={e => setCategoryName(e.target.value)} placeholder="新規分類名"/>
+      <button disabled={!directory || busy || changing || !categoryName.trim()} onClick={() => void mutate(async () => { await invoke("create_scenario_category", { directory, category: "", name: categoryName.trim() }); setCategoryName(""); })}>＋ 分類作成</button>
+      <input aria-label="新規シナリオ名" value={newName} onChange={e => setNewName(e.target.value)} placeholder="新規シナリオ名"/>
+      <button className="home-new-button" disabled={busy || changing || !newName.trim()} onClick={() => onNew(newName.trim())}>＋ 新しいシナリオ</button>
     </aside>
     <section className="home-content">
       <div className="home-page-heading">
@@ -123,7 +154,9 @@ export function ScenarioHome({ directory, onDirectoryChange, selectedPath, scena
         </div>
         <div className="home-card-actions">
           <button className="run-button" disabled={!selectedPath || busy || cleanupPending || stopping} onClick={onRun}>▶ 実行</button>
-          <button disabled={!selectedPath || busy} onClick={onEdit}>✎ 編集する</button>
+          <input aria-label="変更後のシナリオ名" placeholder="変更後の名前" value={renameName} onChange={e => setRenameName(e.target.value)}/>
+          <button disabled={busy || changing || !renameName.trim() || !entries.some(e => e.path === selectedPath)} onClick={() => { const entry = entries.find(e => e.path === selectedPath); if (entry) move(entry.path, entry.category === "未分類" ? "" : entry.category, renameName.trim()); }}>名前変更</button>
+          <button disabled={!selectedPath || busy || changing} onClick={onEdit}>✎ 編集する</button>
           <button disabled={!selectedPath || busy} onClick={onDebug}>◇ デバッグ</button>
           {(busy || cleanupPending) && <button className="stop-button" disabled={stopping} onClick={onStop}>{cleanupPending ? "■ 停止再試行" : "■ 停止"}</button>}
         </div>
