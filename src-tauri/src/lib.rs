@@ -278,10 +278,18 @@ async fn run_scenario(
             command.env("PLAYWRIGHT_BROWSERS_PATH", portable.join("browsers"));
             command.env_remove("SCENARIO_CHROMIUM_PATH");
             (command, portable)
-        } else if cfg!(debug_assertions) {
-            (Command::new("node"), std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".."))
         } else {
-            return Err("同梱runtimeフォルダーがありません。ZIPをすべて展開してください".into());
+            // A locally built release may use the original checkout, but a
+            // relocated distribution must not execute code from that checkout.
+            let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+            let target = root.join("src-tauri").join("target");
+            let local_build = exe.canonicalize().ok().zip(target.canonicalize().ok())
+                .is_some_and(|(exe, target)| exe.starts_with(target));
+            if !local_build || !root.join("sidecar").join("main.ts").is_file()
+                || !root.join("node_modules").is_dir() {
+                return Err("同梱runtimeフォルダーがありません。配布ZIPを展開するか、開発環境で依存関係をインストールしてください".into());
+            }
+            (Command::new("node"), root)
         };
         command.arg("--import").arg("tsx").arg("sidecar/main.ts").arg("--stdin");
         #[cfg(windows)]
