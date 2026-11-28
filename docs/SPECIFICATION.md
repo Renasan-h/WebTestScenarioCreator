@@ -11,7 +11,7 @@ Windows向けWebテストシナリオ作成・実行ツール。Tauri 2 + React 
 - シナリオはJSON形式の外部ファイル `.pflow` として管理し、SQLiteは使わない。
 - ブラウザはMicrosoft EdgeとChromiumを選択可能。ヘッドレス実行を切り替え可能。
 - シナリオごとの専用実行EXEは生成しない。
-- 実機検証用のWindows x64ポータブルZIPはEXEと隣接runtime（Node.js、tsx、Playwright、Chromium、ソース）を同梱する構成。WebView2 RuntimeとEdge選択時のEdgeは別途必要。リリースEXEは同梱runtimeを必須とし、開発ビルドのみ開発環境へフォールバックする。スクリーンショットはruntime/screenshotsへ保存。単一EXE化は未実装。ZIP生成・実機動作は未検証。
+- 実機検証用のWindows x64ポータブルZIPはEXEと隣接runtime（Node.js、tsx、Playwright、Chromium、ソース）を同梱する構成。WebView2 RuntimeとEdge選択時のEdgeは別途必要。リリースEXEは同梱runtimeを必須とし、開発ビルドのみ開発環境へフォールバックする。スクリーンショットはruntime/screenshotsへ保存。単一EXE化は未実装。CI #131でZIP生成成功。ZIP生成後はリポジトリ外の空白を含む一時パスへ展開し、同梱Node.js・Chromiumでネットワーク不要の操作シナリオを検証する。追加検証とTauri実機動作は未確認。
 
 ## 画面仕様
 
