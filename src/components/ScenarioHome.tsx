@@ -17,7 +17,7 @@ type Props = {
   logs: string[];
   errors: string[];
   onSelect: (path: string) => void;
-  onNew: (name: string) => void;
+  onNew: (name: string, category: string) => void;
   onOpen: () => void;
   onEdit: () => void;
   onDebug: () => void;
@@ -62,6 +62,7 @@ export function ScenarioHome({ directory, onDirectoryChange, selectedPath, scena
   const [entries, setEntries] = useState<ScenarioEntry[]>([]);
   const [categories, setCategories] = useState<string[]>([]);
   const [newName, setNewName] = useState("");
+  const [targetCategory, setTargetCategory] = useState("");
   const [categoryName, setCategoryName] = useState("");
   const [renameName, setRenameName] = useState("");
   const [changing, setChanging] = useState(false);
@@ -71,7 +72,8 @@ export function ScenarioHome({ directory, onDirectoryChange, selectedPath, scena
   const [query, setQuery] = useState("");
 
   useEffect(() => {
-    if (!directory) { setEntries([]); setError(""); return; }
+    setTargetCategory("");
+    if (!directory) { setEntries([]); setCategories([]); setError(""); return; }
     let cancelled = false;
     setLoading(true);
     void invoke<string[]>("list_scenario_categories", { directory }).then(result => { if (!cancelled) setCategories(Array.isArray(result) ? result : []); }).catch(() => { if (!cancelled) setCategories([]); });
@@ -116,11 +118,11 @@ export function ScenarioHome({ directory, onDirectoryChange, selectedPath, scena
   return <main className="home-layout" aria-label="TOP画面">
     <aside className="home-sidebar" aria-label="シナリオ一覧">
       <div className="home-sidebar-title"><span className="panel-kicker">SCENARIOS</span><strong>シナリオ一覧</strong><span className="home-count">{allEntries.length}</span></div>
-      <button className="home-directory-button" disabled={busy} onClick={pickDirectory}>▣ ディレクトリを選択</button>
+      <button className="home-directory-button" disabled={busy || changing} onClick={pickDirectory}>▣ ディレクトリを選択</button>
       <div className="directory-location" title={directory || "未選択"}>{directory || "フォルダーが選択されていません"}</div>
       <div className="home-sidebar-actions">
         <button onClick={() => setReload(value => value + 1)} disabled={!directory || loading || busy} aria-label="シナリオ一覧を更新">↻ 更新</button>
-        <button onClick={onOpen} disabled={busy}>↗ ファイルを開く</button>
+        <button onClick={onOpen} disabled={busy || changing}>↗ ファイルを開く</button>
       </div>
       <input aria-label="シナリオ検索" placeholder="シナリオを検索…" value={query} onChange={event => setQuery(event.target.value)}/>
       <div className="scenario-tree">
@@ -130,10 +132,14 @@ export function ScenarioHome({ directory, onDirectoryChange, selectedPath, scena
         <div onDragOver={e => { if (!busy && !changing) e.preventDefault(); }} onDrop={e => { e.preventDefault(); const path = e.dataTransfer.getData("application/x-pflow"); if (path) move(path, ""); }}>未分類へ移動</div>
         <CategoryList branch={tree} depth={0} selectedPath={selectedPath} onSelect={onSelect} prefix="" onMove={move} disabled={busy || changing}/>
       </div>
+      <label>作成先分類<select aria-label="作成先分類" disabled={!directory || busy || changing} value={targetCategory} onChange={e => setTargetCategory(e.target.value)}>
+        <option value="">未分類（ルート）</option>
+        {[...categories].sort((a, b) => a.localeCompare(b, "ja")).map(category => <option key={category} value={category}>{category}</option>)}
+      </select></label>
       <input aria-label="新規分類名" value={categoryName} onChange={e => setCategoryName(e.target.value)} placeholder="新規分類名"/>
-      <button disabled={!directory || busy || changing || !categoryName.trim()} onClick={() => void mutate(async () => { await invoke("create_scenario_category", { directory, category: "", name: categoryName.trim() }); setCategoryName(""); })}>＋ 分類作成</button>
+      <button disabled={!directory || busy || changing || !categoryName.trim()} onClick={() => void mutate(async () => { await invoke("create_scenario_category", { directory, category: targetCategory, name: categoryName.trim() }); setCategoryName(""); })}>＋ 分類作成</button>
       <input aria-label="新規シナリオ名" value={newName} onChange={e => setNewName(e.target.value)} placeholder="新規シナリオ名"/>
-      <button className="home-new-button" disabled={busy || changing || !newName.trim()} onClick={() => onNew(newName.trim())}>＋ 新しいシナリオ</button>
+      <button className="home-new-button" disabled={busy || changing || !newName.trim()} onClick={() => onNew(newName.trim(), targetCategory)}>＋ 新しいシナリオ</button>
     </aside>
     <section className="home-content">
       <div className="home-page-heading">
@@ -153,11 +159,11 @@ export function ScenarioHome({ directory, onDirectoryChange, selectedPath, scena
           {errors.length > 0 && selectedPath && <p className="home-validation">⚠ 接続の確認が必要です（{errors.length}件）</p>}
         </div>
         <div className="home-card-actions">
-          <button className="run-button" disabled={!selectedPath || busy || cleanupPending || stopping} onClick={onRun}>▶ 実行</button>
+          <button className="run-button" disabled={!selectedPath || busy || changing || cleanupPending || stopping} onClick={onRun}>▶ 実行</button>
           <input aria-label="変更後のシナリオ名" placeholder="変更後の名前" value={renameName} onChange={e => setRenameName(e.target.value)}/>
           <button disabled={busy || changing || !renameName.trim() || !entries.some(e => e.path === selectedPath)} onClick={() => { const entry = entries.find(e => e.path === selectedPath); if (entry) move(entry.path, entry.category === "未分類" ? "" : entry.category, renameName.trim()); }}>名前変更</button>
           <button disabled={!selectedPath || busy || changing} onClick={onEdit}>✎ 編集する</button>
-          <button disabled={!selectedPath || busy} onClick={onDebug}>◇ デバッグ</button>
+          <button disabled={!selectedPath || busy || changing} onClick={onDebug}>◇ デバッグ</button>
           {(busy || cleanupPending) && <button className="stop-button" disabled={stopping} onClick={onStop}>{cleanupPending ? "■ 停止再試行" : "■ 停止"}</button>}
         </div>
       </section>
