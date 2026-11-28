@@ -127,6 +127,20 @@ fn create_scenario_category(directory: String, category: String, name: String) -
 }
 
 #[tauri::command]
+fn delete_scenario_file(directory: String, path: String) -> Result<(), String> {
+    let base = std::fs::canonicalize(directory).map_err(|e| e.to_string())?;
+    let original = std::path::Path::new(&path);
+    if !std::fs::symlink_metadata(original).map_err(|e| e.to_string())?.file_type().is_file() {
+        return Err("通常のシナリオファイルを指定してください".into());
+    }
+    let source = original.canonicalize().map_err(|e| e.to_string())?;
+    if !source.starts_with(&base) || !is_scenario_file(&source) {
+        return Err("管理フォルダー外または対象外のファイルです".into());
+    }
+    std::fs::remove_file(source).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 fn relocate_scenario_file(directory: String, path: String, category: String, name: Option<String>) -> Result<String, String> {
     let base = std::fs::canonicalize(directory).map_err(|e| e.to_string())?;
     let original = std::path::Path::new(&path);
@@ -460,7 +474,7 @@ pub fn run() {
         .manage(RunnerState::default())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
-        .invoke_handler(tauri::generate_handler![run_scenario, stop_scenario, runner_cleanup_pending, debug_control, list_scenario_files, read_scenario_file, write_scenario_file, list_scenario_categories, create_scenario_category, relocate_scenario_file])
+        .invoke_handler(tauri::generate_handler![run_scenario, stop_scenario, runner_cleanup_pending, debug_control, list_scenario_files, read_scenario_file, write_scenario_file, list_scenario_categories, create_scenario_category, relocate_scenario_file, delete_scenario_file])
         .build(tauri::generate_context!())
         .expect("error while building scenario studio")
         .run(|app, event| {
