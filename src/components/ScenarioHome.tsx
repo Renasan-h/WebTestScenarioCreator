@@ -134,26 +134,28 @@ export function ScenarioHome({ directory, onDirectoryChange, selectedPath, scena
         <div onDragOver={e => { if (!busy && !changing) e.preventDefault(); }} onDrop={e => { e.preventDefault(); const path = (e.dataTransfer.getData("application/x-pflow") || e.dataTransfer.getData("text/plain")); if (path) move(path, ""); }}>未分類へ移動</div>
         <CategoryList branch={tree} depth={0} selectedPath={selectedPath} onSelect={onSelect} prefix="" onMove={move} onContext={(path, x, y) => { if (entries.some(e => e.path === path)) setMenu({ path, x, y }); }} disabled={busy || changing}/>
       </div>
-      <button className="home-new-button" disabled={!directory || busy || changing} onClick={() => { setCategoryName(""); setCategoryModal(true); }}>＋ カテゴリ追加</button>
+      <button className="home-new-button" disabled={!directory || busy || changing} onClick={() => { setCategoryName(""); setError(""); setCategoryModal(true); }}>＋ カテゴリ追加</button>
     </aside>
     {menu && <div role="menu" style={{ position: "fixed", zIndex: 100, left: Math.min(menu.x, window.innerWidth - 180), top: Math.min(menu.y, window.innerHeight - 60), padding: 8, background: "Canvas", color: "CanvasText", border: "1px solid gray" }}>
-      <button role="menuitem" onClick={() => { setDeletePath(menu.path); setMenu(null); }}>ファイルを削除</button>
+      <button role="menuitem" onClick={() => { setError(""); setDeletePath(menu.path); setMenu(null); }}>ファイルを削除</button>
     </div>}
-    {categoryModal && <div role="dialog" aria-modal="true" aria-label="カテゴリ追加" style={{ position: "fixed", inset: 0, zIndex: 110, background: "#0008", display: "grid", placeItems: "center" }}>
-      <form style={{ background: "Canvas", color: "CanvasText", padding: 24, display: "grid", gap: 12, minWidth: 280 }} onSubmit={e => { e.preventDefault(); if (categoryName.trim()) void mutate(async () => { await invoke("create_scenario_category", { directory, category: targetCategory, name: categoryName.trim() }); setCategoryModal(false); }); }}>
-        <h3>カテゴリ追加</h3>
-        <label>作成先分類<select aria-label="作成先分類" value={targetCategory} onChange={e => setTargetCategory(e.target.value)} disabled={changing}><option value="">未分類（ルート）</option>{[...categories].sort().map(category => <option key={category} value={category}>{category}</option>)}</select></label>
-        <input autoFocus aria-label="カテゴリ名" value={categoryName} onChange={e => setCategoryName(e.target.value)} disabled={changing}/>
-        {error && <p role="alert">{error}</p>}
-        <button type="submit" disabled={changing || !categoryName.trim()}>追加</button><button type="button" disabled={changing} onClick={() => setCategoryModal(false)}>キャンセル</button>
+    {categoryModal && <div className="home-modal-overlay" onClick={e => { if (e.target === e.currentTarget && !changing) setCategoryModal(false); }}>
+      <form role="dialog" aria-modal="true" aria-label="カテゴリ追加" className="home-modal" onSubmit={e => { e.preventDefault(); if (categoryName.trim()) void mutate(async () => { await invoke("create_scenario_category", { directory, category: targetCategory, name: categoryName.trim() }); setCategoryModal(false); }); }}>
+        <div className="home-modal-heading"><span className="home-modal-icon" aria-hidden="true">＋</span><div><h3>カテゴリ追加</h3><p>シナリオを整理するフォルダーを作成します。</p></div><button type="button" className="home-modal-close" aria-label="閉じる" disabled={changing} onClick={() => setCategoryModal(false)}>×</button></div>
+        <div className="home-modal-fields">
+          <label>作成先分類<select aria-label="作成先分類" value={targetCategory} onChange={e => setTargetCategory(e.target.value)} disabled={changing}><option value="">未分類（ルート）</option>{[...categories].sort().map(category => <option key={category} value={category}>{category}</option>)}</select></label>
+          <label>カテゴリ名<input autoFocus aria-label="カテゴリ名" placeholder="例：ログイン関連" value={categoryName} onChange={e => setCategoryName(e.target.value)} disabled={changing}/></label>
+        </div>
+        {error && <p className="home-modal-error" role="alert">{error}</p>}
+        <div className="home-modal-actions"><button type="button" disabled={changing} onClick={() => setCategoryModal(false)}>キャンセル</button><button className="run-button" type="submit" disabled={changing || !categoryName.trim()}>{changing ? "追加中…" : "追加"}</button></div>
       </form>
     </div>}
-    {deletePath && <div role="dialog" aria-modal="true" aria-label="ファイル削除確認" style={{ position: "fixed", inset: 0, zIndex: 110, background: "#0008", display: "grid", placeItems: "center" }}>
-      <div style={{ background: "Canvas", color: "CanvasText", padding: 24, maxWidth: "80vw" }}>
-        <h3>ファイルを完全に削除しますか？</h3><p>{deletePath}</p><p>この操作は元に戻せません。</p>
-        {error && <p role="alert">{error}</p>}
-        <button disabled={changing} onClick={() => void mutate(async () => { await invoke("delete_scenario_file", { directory, path: deletePath }); onDeleted(deletePath); setDeletePath(null); })}>削除</button>
-        <button autoFocus disabled={changing} onClick={() => setDeletePath(null)}>キャンセル</button>
+    {deletePath && <div className="home-modal-overlay" onClick={e => { if (e.target === e.currentTarget && !changing) setDeletePath(null); }}>
+      <div role="dialog" aria-modal="true" aria-label="ファイル削除確認" className="home-modal">
+        <div className="home-modal-heading"><div><h3>ファイルを完全に削除しますか？</h3><p>この操作は元に戻せません。</p></div><button className="home-modal-close" aria-label="閉じる" disabled={changing} onClick={() => setDeletePath(null)}>×</button></div>
+        <p>{deletePath}</p>
+        {error && <p className="home-modal-error" role="alert">{error}</p>}
+        <div className="home-modal-actions"><button autoFocus disabled={changing} onClick={() => setDeletePath(null)}>キャンセル</button><button className="home-delete-button" disabled={changing} onClick={() => void mutate(async () => { await invoke("delete_scenario_file", { directory, path: deletePath }); onDeleted(deletePath); setDeletePath(null); })}>{changing ? "削除中…" : "削除"}</button></div>
       </div>
     </div>}
     <section className="home-content">
