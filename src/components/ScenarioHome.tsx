@@ -64,7 +64,6 @@ export function ScenarioHome({ directory, onDirectoryChange, selectedPath, scena
   const [categoryModal, setCategoryModal] = useState(false);
   const [menu, setMenu] = useState<{ path: string; x: number; y: number } | null>(null);
   const [deletePath, setDeletePath] = useState<string | null>(null);
-  const [targetCategory, setTargetCategory] = useState("");
   const [categoryName, setCategoryName] = useState("");
   const [renameName, setRenameName] = useState("");
   const [changing, setChanging] = useState(false);
@@ -74,7 +73,6 @@ export function ScenarioHome({ directory, onDirectoryChange, selectedPath, scena
   const [query, setQuery] = useState("");
 
   useEffect(() => {
-    setTargetCategory("");
     if (!directory) { setEntries([]); setCategories([]); setError(""); return; }
     let cancelled = false;
     setLoading(true);
@@ -136,14 +134,13 @@ export function ScenarioHome({ directory, onDirectoryChange, selectedPath, scena
       </div>
       <button className="home-new-button" disabled={!directory || busy || changing} onClick={() => { setCategoryName(""); setError(""); setCategoryModal(true); }}>＋ カテゴリ追加</button>
     </aside>
-    {menu && <div role="menu" style={{ position: "fixed", zIndex: 100, left: Math.min(menu.x, window.innerWidth - 180), top: Math.min(menu.y, window.innerHeight - 60), padding: 8, background: "Canvas", color: "CanvasText", border: "1px solid gray" }}>
+    {menu && <div role="menu" style={{ position: "fixed", zIndex: 100, left: Math.min(menu.x, window.innerWidth - 180), top: Math.min(menu.y, window.innerHeight - 60), padding: 0, background: "transparent", border: "none" }}>
       <button role="menuitem" onClick={() => { setError(""); setDeletePath(menu.path); setMenu(null); }}>ファイルを削除</button>
     </div>}
     {categoryModal && <div className="home-modal-overlay" onClick={e => { if (e.target === e.currentTarget && !changing) setCategoryModal(false); }}>
-      <form role="dialog" aria-modal="true" aria-label="カテゴリ追加" className="home-modal" onSubmit={e => { e.preventDefault(); if (categoryName.trim()) void mutate(async () => { await invoke("create_scenario_category", { directory, category: targetCategory, name: categoryName.trim() }); setCategoryModal(false); }); }}>
-        <div className="home-modal-heading"><span className="home-modal-icon" aria-hidden="true">＋</span><div><h3>カテゴリ追加</h3><p>シナリオを整理するフォルダーを作成します。</p></div><button type="button" className="home-modal-close" aria-label="閉じる" disabled={changing} onClick={() => setCategoryModal(false)}>×</button></div>
+      <form role="dialog" aria-modal="true" aria-label="カテゴリ追加" className="home-modal" onSubmit={e => { e.preventDefault(); if (categoryName.trim()) void mutate(async () => { await invoke("create_scenario_category", { directory, category: "", name: categoryName.trim() }); setCategoryModal(false); }); }}>
+        <div className="home-modal-heading"><span className="home-modal-icon" aria-hidden="true">＋</span><div><h3>カテゴリ追加</h3><p>シナリオを分類するカテゴリを追加します。</p></div><button type="button" className="home-modal-close" aria-label="閉じる" disabled={changing} onClick={() => setCategoryModal(false)}>×</button></div>
         <div className="home-modal-fields">
-          <label>作成先分類<select aria-label="作成先分類" value={targetCategory} onChange={e => setTargetCategory(e.target.value)} disabled={changing}><option value="">未分類（ルート）</option>{[...categories].sort().map(category => <option key={category} value={category}>{category}</option>)}</select></label>
           <label>カテゴリ名<input autoFocus aria-label="カテゴリ名" placeholder="例：ログイン関連" value={categoryName} onChange={e => setCategoryName(e.target.value)} disabled={changing}/></label>
         </div>
         {error && <p className="home-modal-error" role="alert">{error}</p>}
