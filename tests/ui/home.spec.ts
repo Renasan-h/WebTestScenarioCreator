@@ -202,7 +202,7 @@ test("exports all supported framework and language combinations through the save
 });
 
 
-test("creates a nested category through the modal", async ({ page }) => {
+test("creates a root category through the modal", async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem("scenario-directory", "C:/scenario-files");
     const categories = ["認証"];
@@ -212,7 +212,7 @@ test("creates a nested category through the modal", async ({ page }) => {
         if (command === "list_scenario_categories") return categories;
         if (command === "create_scenario_category") {
           localStorage.setItem("category-request", JSON.stringify(args));
-          categories.push(String(args?.category) + "/" + String(args?.name));
+          categories.push(String(args?.name));
           return;
         }
         if (command === "plugin:dialog|save") {
@@ -225,13 +225,12 @@ test("creates a nested category through the modal", async ({ page }) => {
   });
   await page.goto("/");
   await page.getByRole("button", { name: "＋ カテゴリ追加" }).click();
-  await page.getByLabel("作成先分類").selectOption("認証");
+  await expect(page.getByLabel("作成先分類")).toHaveCount(0);
   await page.getByLabel("カテゴリ名").fill("正常系");
   await page.getByRole("button", { name: "追加", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "カテゴリ追加" })).toHaveCount(0);
-  expect(JSON.parse(await page.evaluate(() => localStorage.getItem("category-request")!))).toMatchObject({ category: "認証", name: "正常系" });
-  await page.getByRole("button", { name: "＋ カテゴリ追加" }).click();
-  await expect(page.getByLabel("作成先分類").locator("option", { hasText: "認証/正常系" })).toHaveCount(1);
+  expect(JSON.parse(await page.evaluate(() => localStorage.getItem("category-request")!))).toMatchObject({ category: "", name: "正常系" });
+  await expect(page.locator(".scenario-category > summary").filter({ hasText: "正常系" })).toBeVisible();
 });
 
 
@@ -256,6 +255,8 @@ test("scenario context menu confirms deletion and displays filename", async ({ p
   const item = page.getByRole("button", { name: "確認用", exact: true });
   await expect(item.getByText("testfilename.pflow")).toBeVisible();
   await item.click({ button: "right" });
+  await expect(page.getByRole("menu")).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await expect(page.getByRole("menu")).toHaveCSS("padding", "0px");
   await page.getByRole("menuitem", { name: "ファイルを削除" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "キャンセル" }).click();
   await expect(item).toBeVisible();
