@@ -49,11 +49,11 @@ function categoryTree(entries: ScenarioEntry[], categories: string[]): CategoryB
 function countCategory(branch: CategoryBranch): number {
   return branch.scenarios.length + [...branch.children.values()].reduce((count, child) => count + countCategory(child), 0);
 }
-function CategoryList({ branch, depth, selectedPath, onSelect, prefix, onMove, onContext, disabled }: { branch: CategoryBranch; depth: number; selectedPath: string | null; onSelect: (path: string) => void; prefix: string; onMove: (path: string, category: string) => void; onContext: (path: string, x: number, y: number) => void; disabled: boolean }) {
+function CategoryList({ branch, depth, selectedPath, onSelect, prefix, onMove, onContext, onCategoryContext, disabled }: { branch: CategoryBranch; depth: number; selectedPath: string | null; onSelect: (path: string) => void; prefix: string; onMove: (path: string, category: string) => void; onContext: (path: string, x: number, y: number) => void; onCategoryContext: (category: string, x: number, y: number) => void; disabled: boolean }) {
   return <>{branch.scenarios.map(entry => <button key={entry.path} className={"scenario-list-item" + (selectedPath === entry.path ? " is-selected" : "")} disabled={disabled} draggable={!disabled} onDragStart={e => { e.dataTransfer.setData("application/x-pflow", entry.path); e.dataTransfer.setData("text/plain", entry.path); e.dataTransfer.effectAllowed = "move"; }} onContextMenu={e => { e.preventDefault(); if (!disabled) onContext(entry.path, e.clientX, e.clientY); }} onClick={() => onSelect(entry.path)} title={entry.path} aria-label={entry.name} style={{ display: "flex", minWidth: 0, width: "100%" }}><span>◇</span><span style={{ flex: "1 1 50%", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{entry.name}</span><span title={entry.path.split(/[\\/]/).pop()} style={{ flex: "1 1 50%", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", opacity: 0.65, fontSize: "0.85em" }}>{entry.path.split(/[\\/]/).pop()}</span></button>)}
     {[...branch.children.entries()].sort(([a], [b]) => a.localeCompare(b, "ja")).map(([name, child]) => <details key={name} open={depth < 1} className="scenario-category">
-      <summary onDragOver={e => { if (!disabled && (e.dataTransfer.types.includes("application/x-pflow") || e.dataTransfer.types.includes("text/plain"))) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; } }} onDrop={e => { e.preventDefault(); e.stopPropagation(); const path = (e.dataTransfer.getData("application/x-pflow") || e.dataTransfer.getData("text/plain")); if (!disabled && path) onMove(path, prefix ? prefix + "/" + name : name === "未分類" ? "" : name); }}>▸ {name} <small>{countCategory(child)}</small></summary>
-      <div className="scenario-tree-nested"><CategoryList branch={child} depth={depth + 1} selectedPath={selectedPath} onSelect={onSelect} prefix={prefix ? prefix + "/" + name : name} onMove={onMove} onContext={onContext} disabled={disabled}/></div>
+      <summary onContextMenu={e => { e.preventDefault(); if (!disabled && !prefix) onCategoryContext(name, e.clientX, e.clientY); }} onDragOver={e => { if (!disabled && (e.dataTransfer.types.includes("application/x-pflow") || e.dataTransfer.types.includes("text/plain"))) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; } }} onDrop={e => { e.preventDefault(); e.stopPropagation(); const path = (e.dataTransfer.getData("application/x-pflow") || e.dataTransfer.getData("text/plain")); if (!disabled && path) onMove(path, prefix ? prefix + "/" + name : name === "未分類" ? "" : name); }}>▸ {name} <small>{countCategory(child)}</small></summary>
+      <div className="scenario-tree-nested"><CategoryList branch={child} depth={depth + 1} selectedPath={selectedPath} onSelect={onSelect} prefix={prefix ? prefix + "/" + name : name} onMove={onMove} onContext={onContext} onCategoryContext={onCategoryContext} disabled={disabled}/></div>
     </details>)}
   </>;
 }
@@ -64,6 +64,8 @@ export function ScenarioHome({ directory, onDirectoryChange, selectedPath, scena
   const [categoryModal, setCategoryModal] = useState(false);
   const [menu, setMenu] = useState<{ path: string; x: number; y: number } | null>(null);
   const [deletePath, setDeletePath] = useState<string | null>(null);
+  const [categoryMenu, setCategoryMenu] = useState<{ category: string; x: number; y: number } | null>(null);
+  const [categoryAction, setCategoryAction] = useState<{ category: string; rename: boolean } | null>(null);
   const [categoryName, setCategoryName] = useState("");
   const [renameName, setRenameName] = useState("");
   const [changing, setChanging] = useState(false);
@@ -118,7 +120,7 @@ export function ScenarioHome({ directory, onDirectoryChange, selectedPath, scena
     } catch (reason) { setError("ディレクトリ選択に失敗しました: " + String(reason)); }
   }
 
-  return <main className="home-layout" aria-label="TOP画面" onClick={() => setMenu(null)} onKeyDown={e => { if (e.key === "Escape" && !changing) { setMenu(null); setCategoryModal(false); setDeletePath(null); } }}>
+  return <main className="home-layout" aria-label="TOP画面" onClick={() => { setMenu(null); setCategoryMenu(null); }} onKeyDown={e => { if (e.key === "Escape" && !changing) { setMenu(null); setCategoryMenu(null); setCategoryAction(null); setCategoryModal(false); setDeletePath(null); } }}>
     <aside className="home-sidebar" aria-label="シナリオ一覧">
       <div className="home-sidebar-title"><span className="panel-kicker">SCENARIOS</span><strong>シナリオ一覧</strong><span className="home-count">{allEntries.length}</span></div>
       <button className="home-directory-button" disabled={busy || changing} onClick={pickDirectory}>▣ ディレクトリを選択</button>
@@ -133,12 +135,27 @@ export function ScenarioHome({ directory, onDirectoryChange, selectedPath, scena
         {error && <p className="home-error" role="alert">{error}</p>}
         {!loading && countCategory(tree) === 0 && <p>一覧が空です。ディレクトリを指定するか、ファイルを開いてください。</p>}
         <div onDragOver={e => { if (!busy && !changing && (e.dataTransfer.types.includes("application/x-pflow") || e.dataTransfer.types.includes("text/plain"))) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; } }} onDrop={e => { e.preventDefault(); const path = (e.dataTransfer.getData("application/x-pflow") || e.dataTransfer.getData("text/plain")); if (path) move(path, ""); }} className="scenario-root-drop">未分類へ移動</div>
-        <CategoryList branch={tree} depth={0} selectedPath={selectedPath} onSelect={onSelect} prefix="" onMove={move} onContext={(path, x, y) => { if (entries.some(e => e.path === path)) setMenu({ path, x, y }); }} disabled={busy || changing}/>
+        <CategoryList branch={tree} depth={0} selectedPath={selectedPath} onSelect={onSelect} prefix="" onMove={move} onContext={(path, x, y) => { setCategoryMenu(null); if (entries.some(e => e.path === path)) setMenu({ path, x, y }); }} onCategoryContext={(category, x, y) => { setMenu(null); if (categories.includes(category) && category !== "未分類") setCategoryMenu({ category, x, y }); }} disabled={busy || changing}/>
       </div>
       <button className="home-new-button" disabled={!directory || busy || changing} onClick={() => { setCategoryName(""); setError(""); setCategoryModal(true); }}>＋ カテゴリ追加</button>
     </aside>
     {menu && <div role="menu" style={{ position: "fixed", zIndex: 100, left: Math.min(menu.x, window.innerWidth - 180), top: Math.min(menu.y, window.innerHeight - 60), padding: 0, background: "transparent", border: "none" }}>
       <button role="menuitem" onClick={() => { setError(""); setDeletePath(menu.path); setMenu(null); }}>ファイルを削除</button>
+    </div>}
+    {categoryMenu && <div role="menu" style={{ position: "fixed", zIndex: 100, left: Math.max(0, Math.min(categoryMenu.x, window.innerWidth - 180)), top: Math.max(0, Math.min(categoryMenu.y, window.innerHeight - 90)), display: "grid", gap: 4, background: "transparent" }}>
+      <button role="menuitem" onClick={() => { setError(""); setCategoryName(categoryMenu.category); setCategoryAction({ category: categoryMenu.category, rename: true }); }}>カテゴリ名変更</button>
+      <button role="menuitem" onClick={() => { setError(""); setCategoryAction({ category: categoryMenu.category, rename: false }); }}>カテゴリ削除</button>
+    </div>}
+    {categoryAction && <div className="home-modal-overlay">
+      <form role="dialog" aria-modal="true" aria-label={categoryAction.rename ? "カテゴリ名変更" : "カテゴリ削除確認"} className="home-modal" onSubmit={e => { e.preventDefault(); void mutate(async () => {
+        await invoke(categoryAction.rename ? "rename_scenario_category" : "delete_scenario_category", { directory, category: categoryAction.category, ...(categoryAction.rename ? { name: categoryName.trim() } : {}) });
+        setCategoryAction(null);
+      }); }}>
+        <div className="home-modal-heading"><div><h3>{categoryAction.rename ? "カテゴリ名変更" : "カテゴリ削除確認"}</h3><p>空のカテゴリのみ操作できます。</p></div></div>
+        {categoryAction.rename ? <div className="home-modal-fields"><label>カテゴリ名<input autoFocus aria-label="カテゴリ名" value={categoryName} onChange={e => setCategoryName(e.target.value)} disabled={changing}/></label></div> : <p>{categoryAction.category} を削除しますか？</p>}
+        {error && <p className="home-modal-error" role="alert">{error}</p>}
+        <div className="home-modal-actions"><button type="button" disabled={changing} onClick={() => setCategoryAction(null)}>キャンセル</button><button type="submit" className={categoryAction.rename ? "run-button" : "home-delete-button"} disabled={changing || (categoryAction.rename && !categoryName.trim())}>{categoryAction.rename ? "変更" : "削除"}</button></div>
+      </form>
     </div>}
     {categoryModal && <div className="home-modal-overlay" onClick={e => { if (e.target === e.currentTarget && !changing) setCategoryModal(false); }}>
       <form role="dialog" aria-modal="true" aria-label="カテゴリ追加" className="home-modal" onSubmit={e => { e.preventDefault(); if (categoryName.trim()) void mutate(async () => { await invoke("create_scenario_category", { directory, category: "", name: categoryName.trim() }); setCategoryModal(false); }); }}>
