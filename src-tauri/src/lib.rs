@@ -126,6 +126,40 @@ fn create_scenario_category(directory: String, category: String, name: String) -
     std::fs::create_dir(category_path(&base, &category)?.join(name)).map_err(|e| e.to_string())
 }
 
+fn empty_root_category(directory: &str, category: &str) -> Result<std::path::PathBuf, String> {
+    valid_scenario_name(category)?;
+    let base = std::fs::canonicalize(directory).map_err(|e| e.to_string())?;
+    let folder = base.join(category);
+    if !std::fs::symlink_metadata(&folder).map_err(|e| e.to_string())?.file_type().is_dir()
+        || folder.canonicalize().map_err(|e| e.to_string())? != folder {
+        return Err("通常のカテゴリを指定してください".into());
+    }
+    if std::fs::read_dir(&folder).map_err(|e| e.to_string())?.next().is_some() {
+        return Err("空のカテゴリのみ操作できます".into());
+    }
+    Ok(folder)
+}
+
+#[tauri::command]
+fn delete_scenario_category(directory: String, category: String) -> Result<(), String> {
+    std::fs::remove_dir(empty_root_category(&directory, &category)?).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn rename_scenario_category(directory: String, category: String, name: String) -> Result<(), String> {
+    valid_scenario_name(&name)?;
+    let source = empty_root_category(&directory, &category)?;
+    if category == name { return Ok(()); }
+    let destination = source.with_file_name(name);
+    // Exclusive directory creation prevents replacing an existing category.
+    std::fs::create_dir(&destination).map_err(|e| e.to_string())?;
+    if let Err(e) = std::fs::remove_dir(&source) {
+        let _ = std::fs::remove_dir(&destination);
+        return Err(e.to_string());
+    }
+    Ok(())
+}
+
 #[tauri::command]
 fn delete_scenario_file(directory: String, path: String) -> Result<(), String> {
     let base = std::fs::canonicalize(directory).map_err(|e| e.to_string())?;
@@ -474,7 +508,7 @@ pub fn run() {
         .manage(RunnerState::default())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
-        .invoke_handler(tauri::generate_handler![run_scenario, stop_scenario, runner_cleanup_pending, debug_control, list_scenario_files, read_scenario_file, write_scenario_file, list_scenario_categories, create_scenario_category, relocate_scenario_file, delete_scenario_file])
+        .invoke_handler(tauri::generate_handler![run_scenario, stop_scenario, runner_cleanup_pending, debug_control, list_scenario_files, read_scenario_file, write_scenario_file, list_scenario_categories, create_scenario_category, relocate_scenario_file, delete_scenario_file, delete_scenario_category, rename_scenario_category])
         .build(tauri::generate_context!())
         .expect("error while building scenario studio")
         .run(|app, event| {
