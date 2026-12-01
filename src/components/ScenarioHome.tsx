@@ -101,9 +101,12 @@ export function ScenarioHome({ directory, onDirectoryChange, selectedPath, scena
     finally { setChanging(false); }
   }
   function move(path: string, category: string, name?: string) {
-    if (!entries.some(entry => entry.path === path)) return;
+    const entry = entries.find(entry => entry.path === path);
+    if (!entry) return;
+    if (name === undefined && (entry.category === "未分類" ? "" : entry.category) === category) return;
     void mutate(async () => {
       const next = await invoke<string>("relocate_scenario_file", { directory, path, category, name: name ?? null });
+      setEntries(current => current.map(entry => entry.path === path ? { ...entry, path: next, category: category || "未分類", name: name ?? entry.name } : entry));
       if (selectedPath === path) onSelect(next);
     });
   }
@@ -129,7 +132,7 @@ export function ScenarioHome({ directory, onDirectoryChange, selectedPath, scena
         {loading && <p>シナリオを読み込み中…</p>}
         {error && <p className="home-error" role="alert">{error}</p>}
         {!loading && countCategory(tree) === 0 && <p>一覧が空です。ディレクトリを指定するか、ファイルを開いてください。</p>}
-        <div onDragOver={e => { if (!busy && !changing) e.preventDefault(); }} onDrop={e => { e.preventDefault(); const path = (e.dataTransfer.getData("application/x-pflow") || e.dataTransfer.getData("text/plain")); if (path) move(path, ""); }}>未分類へ移動</div>
+        <div onDragOver={e => { if (!busy && !changing && (e.dataTransfer.types.includes("application/x-pflow") || e.dataTransfer.types.includes("text/plain"))) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; } }} onDrop={e => { e.preventDefault(); const path = (e.dataTransfer.getData("application/x-pflow") || e.dataTransfer.getData("text/plain")); if (path) move(path, ""); }} className="scenario-root-drop">未分類へ移動</div>
         <CategoryList branch={tree} depth={0} selectedPath={selectedPath} onSelect={onSelect} prefix="" onMove={move} onContext={(path, x, y) => { if (entries.some(e => e.path === path)) setMenu({ path, x, y }); }} disabled={busy || changing}/>
       </div>
       <button className="home-new-button" disabled={!directory || busy || changing} onClick={() => { setCategoryName(""); setError(""); setCategoryModal(true); }}>＋ カテゴリ追加</button>
