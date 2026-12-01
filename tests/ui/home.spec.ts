@@ -267,3 +267,34 @@ test("scenario context menu confirms deletion and displays filename", async ({ p
   await expect(item).toHaveCount(0);
   expect(await page.evaluate(() => localStorage.getItem("deleted-path"))).toBe("C:/scenario-files/testfilename.pflow");
 });
+
+
+test("moves a scenario to an empty category and back to root", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("scenario-directory", "C:/scenario-files");
+    let entry = { path: "C:/scenario-files/move.pflow", name: "移動確認", category: "未分類" };
+    Object.defineProperty(window, "__TAURI_INTERNALS__", { value: {
+      invoke: async (command: string, args?: Record<string, unknown>) => {
+        if (command === "list_scenario_files") return [entry];
+        if (command === "list_scenario_categories") return ["認証"];
+        if (command === "relocate_scenario_file") {
+          if (args?.path !== entry.path) throw new Error("Unexpected source");
+          const category = String(args?.category);
+          localStorage.setItem("move-request", JSON.stringify(args));
+          entry = { ...entry, category: category || "未分類", path: "C:/scenario-files/" + (category ? category + "/" : "") + "move.pflow" };
+          return entry.path;
+        }
+        throw new Error(command);
+      },
+    } });
+  });
+  await page.goto("/");
+  const item = page.getByRole("button", { name: "移動確認", exact: true });
+  const target = page.locator(".scenario-category > summary").filter({ hasText: "認証" });
+  await item.dragTo(target);
+  await expect(page.locator(".scenario-category").filter({ has: target }).getByRole("button", { name: "移動確認", exact: true })).toBeVisible();
+  expect(JSON.parse(await page.evaluate(() => localStorage.getItem("move-request")!))).toMatchObject({ path: "C:/scenario-files/move.pflow", category: "認証", name: null });
+  await item.dragTo(page.getByText("未分類へ移動", { exact: true }));
+  await expect(item).toHaveAttribute("title", "C:/scenario-files/move.pflow");
+  expect(JSON.parse(await page.evaluate(() => localStorage.getItem("move-request")!))).toMatchObject({ path: "C:/scenario-files/認証/move.pflow", category: "" });
+});
