@@ -1,6 +1,9 @@
 import type { Scenario, ScenarioNode, LocatorSpec } from "../../schema/src/scenario";
 import { validateGraph } from "../../schema/src/scenario";
 
+/**
+ * ロケーターをPlaywrightコードの式へ変換する。
+ */
 function loc(l: LocatorSpec): string {
   switch (l.strategy) {
     case "css": return `page.locator(${JSON.stringify(l.value)})`;
@@ -9,6 +12,9 @@ function loc(l: LocatorSpec): string {
     case "role": return `page.getByRole(${JSON.stringify(l.role)}, { name: ${l.name === undefined ? "undefined" : JSON.stringify(l.name)} })`;
   }
 }
+/**
+ * ノードに対応する操作文を生成する。
+ */
 function statement(n: ScenarioNode): string | null {
   switch (n.type) {
     case "start": case "end": case "condition": return null;
@@ -20,11 +26,17 @@ function statement(n: ScenarioNode): string | null {
     case "wait": return `await page.waitForTimeout(${n.config.durationMs});`;
   }
 }
+/**
+ * シナリオをPlaywright TypeScriptテストコードへ変換する。
+ */
 export function exportPlaywrightTest(s: Scenario): string {
   const errors = validateGraph(s);
   if (errors.length) throw new Error(errors.join("; "));
   const byId = new Map(s.nodes.map(n => [n.id, n]));
   const statements: string[] = [];
+  /**
+   * 接続をたどり、指定インデントで操作コードを生成する。
+   */
   function render(id: string, indent: string, visited: Set<string>) {
     if (visited.has(id)) return;
     const nextVisited = new Set(visited);
