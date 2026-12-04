@@ -78,3 +78,9 @@ cargo check --manifest-path src-tauri/Cargo.toml
 - `pnpm test:all`: フロントエンドとRustを順に実行。先のテストが失敗した場合は後続を実行しない。
 - `pnpm test:e2e`: Playwright GUIテスト。 `test:all` には含めない。
 - `cargo check` はコンパイル確認であり、`cargo test` の代替ではない。
+
+## ソースコードコメント
+
+- 新規・変更する関数、主要な型には日本語のJSDoc/TSDocまたはRustdocを記載する。
+- 必要に応じて引数、戻り値、エラー条件、排他制御などの設計意図を説明する。
+- 自明な処理への逐語的なコメントは避け、実装変更時は説明も更新する。
