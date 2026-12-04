@@ -298,3 +298,55 @@ test("moves a scenario to an empty category and back to root", async ({ page }) 
   await expect(item).toHaveAttribute("title", "C:/scenario-files/move.pflow");
   expect(JSON.parse(await page.evaluate(() => localStorage.getItem("move-request")!))).toMatchObject({ path: "C:/scenario-files/認証/move.pflow", category: "" });
 });
+
+
+test("renames and deletes an empty category through context menus", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("scenario-directory", "C:/scenario-files");
+    let categories = ["認証", "使用中"];
+    Object.defineProperty(window, "__TAURI_INTERNALS__", { value: {
+      invoke: async (command: string, args?: Record<string, unknown>) => {
+        if (command === "list_scenario_files") return [{ path: "C:/scenario-files/使用中/test.pflow", name: "保持対象", category: "使用中" }];
+        if (command === "list_scenario_categories") return categories;
+        if (command === "rename_scenario_category") {
+          if (categories.includes(String(args?.name))) throw new Error("同名カテゴリ");
+          categories = categories.map(c => c === args?.category ? String(args?.name) : c);
+          return;
+        }
+        if (command === "delete_scenario_category") {
+          if (args?.category === "使用中") throw new Error("空のカテゴリのみ操作できます");
+          categories = categories.filter(c => c !== args?.category);
+          return;
+        }
+        throw new Error(command);
+      },
+    } });
+  });
+  await page.goto("/");
+  const category = (name: string) => page.locator(".scenario-category > summary").filter({ hasText: name });
+  await category("認証").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "カテゴリ名変更" }).click();
+  const rename = page.getByRole("dialog", { name: "カテゴリ名変更" });
+  await rename.getByLabel("カテゴリ名").fill("使用中");
+  await rename.getByRole("button", { name: "変更", exact: true }).click();
+  await expect(rename.getByRole("alert")).toContainText("同名カテゴリ");
+  await rename.getByLabel("カテゴリ名").fill("検索");
+  await rename.getByRole("button", { name: "変更", exact: true }).click();
+  await expect(category("検索")).toBeVisible();
+  await expect(category("認証")).toHaveCount(0);
+  await category("検索").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "カテゴリ削除" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "キャンセル" }).click();
+  await expect(category("検索")).toBeVisible();
+  await category("検索").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "カテゴリ削除" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "削除", exact: true }).click();
+  await expect(category("検索")).toHaveCount(0);
+  await category("使用中").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "カテゴリ削除" }).click();
+  const deletion = page.getByRole("dialog", { name: "カテゴリ削除確認" });
+  await deletion.getByRole("button", { name: "削除", exact: true }).click();
+  await expect(deletion.getByRole("alert")).toContainText("空のカテゴリのみ");
+  await deletion.getByRole("button", { name: "キャンセル" }).click();
+  await expect(page.getByRole("button", { name: "保持対象", exact: true })).toBeVisible();
+});
