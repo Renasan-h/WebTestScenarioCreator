@@ -1,6 +1,8 @@
 import { validateGraph, type Scenario, type LocatorSpec, type ScenarioNode } from "../../schema/src/scenario";
 
+/** Playwrightの追加出力言語。 */
 export type ExportLanguage = "python" | "java";
+/** 指定言語のPlaywrightコードを生成する。 */
 export function exportPlaywrightLanguage(s: Scenario, language: ExportLanguage): string {
   const errors = validateGraph(s);
   if (errors.length) throw new Error(errors.join("; "));
@@ -16,6 +18,7 @@ export function exportPlaywrightLanguage(s: Scenario, language: ExportLanguage):
     return "page." + method + "(" + q(l.value) + ")";
   };
   const emit = (indent: string, line: string) => lines.push(indent + line + (py ? "" : ";"));
+  /** 接続順に操作コードを生成する。 */
   function render(id: string, indent: string): void {
     const n = s.nodes.find(node => node.id === id)!;
     const action = (node: ScenarioNode) => {
