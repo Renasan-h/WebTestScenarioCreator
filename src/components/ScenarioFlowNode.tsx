@@ -1,7 +1,13 @@
 import { Handle, Position, type NodeProps } from "@xyflow/react";
 import type { ScenarioNode } from "../../packages/schema/src/scenario";
 
+/**
+ * シナリオノードの種類。
+ */
 type Kind = ScenarioNode["type"];
+/**
+ * React Flowのカスタムノード表示用データ。
+ */
 export type ScenarioFlowData = { label: string; kind: Kind; detail: string };
 
 const visual: Record<Kind, { icon: string; category: string }> = {
@@ -16,6 +22,9 @@ const visual: Record<Kind, { icon: string; category: string }> = {
   assertText: { icon: "✓", category: "ASSERT" },
 };
 
+/**
+ * ノード設定から画面表示用の詳細文字列を生成する。
+ */
 export function nodeDetail(node: ScenarioNode): string {
   switch (node.type) {
     case "start": return "シナリオ開始";
@@ -34,6 +43,9 @@ export function nodeDetail(node: ScenarioNode): string {
   }
 }
 
+/**
+ * ノードの種類と詳細をフロー上に描画する。
+ */
 export function ScenarioFlowNode({ data }: NodeProps) {
   const node = data as ScenarioFlowData;
   const meta = visual[node.kind] ?? visual.click;
