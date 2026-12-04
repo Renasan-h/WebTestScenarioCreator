@@ -1,11 +1,17 @@
 import type { Page } from "playwright";
 import type { ScenarioNode } from "../../schema/src/scenario";
 
+/**
+ * ブラウザから取得した操作記録の型。
+ */
 export type RecordedAction =
   | { type: "navigate"; url: string }
   | { type: "click"; selector: string }
   | { type: "fill"; selector: string; value: string };
 
+/**
+ * 記録操作をシナリオノードへ変換する。
+ */
 export function toRecordedNode(action: RecordedAction, index: number): ScenarioNode {
   const base = { id: crypto.randomUUID(), label: action.type, position: { x: 200, y: 140 + index * 110 } };
   switch (action.type) {
@@ -16,6 +22,9 @@ export function toRecordedNode(action: RecordedAction, index: number): ScenarioN
 }
 
 /** Capture browser navigation, clicks and input changes while recording is enabled. */
+/**
+ * ページへ操作記録処理を登録し、解除用の非同期関数を返す。
+ */
 export async function attachRecorder(page: Page, onAction: (action: RecordedAction) => void): Promise<() => Promise<void>> {
   let active = true;
   const handle = (_source: unknown, action: RecordedAction) => {
