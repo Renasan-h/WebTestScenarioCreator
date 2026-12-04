@@ -1,6 +1,7 @@
 import type { LocatorSpec, Scenario, ScenarioNode } from "../../schema/src/scenario";
 import { validateGraph } from "../../schema/src/scenario";
 
+/** 検索条件をSeleniumのロケーター式へ変換する。 */
 export function locator(spec: LocatorSpec): string {
   switch (spec.strategy) {
     case "css": return `By.css(${JSON.stringify(spec.value)})`;
@@ -40,12 +41,14 @@ export function locator(spec: LocatorSpec): string {
   }
 }
 
+/** 文字列をXPathリテラル式へ変換する。 */
 function xpathLiteral(value: string): string {
   if (!value.includes("'")) return "'" + value + "'";
   if (!value.includes('"')) return '"' + value + '"';
   return "concat(" + value.split("'").map(part => "'" + part + "'").join(", \"'\", ") + ")";
 }
 
+/** ノードに対応する操作文を生成する。 */
 function statement(node: ScenarioNode): string | null {
   switch (node.type) {
     case "start": case "end": case "condition": return null;
@@ -62,11 +65,13 @@ function statement(node: ScenarioNode): string | null {
   }
 }
 
+/** シナリオをSelenium JavaScriptコードへ変換する。 */
 export function exportSeleniumTest(s: Scenario): string {
   const errors = validateGraph(s);
   if (errors.length) throw new Error(errors.join("; "));
   const byId = new Map(s.nodes.map(node => [node.id, node]));
   const lines: string[] = [];
+  /** 接続と分岐をたどり操作コードを生成する。 */
   function render(id: string, indent: string, visited: Set<string>): void {
     if (visited.has(id)) return;
     const node = byId.get(id);
