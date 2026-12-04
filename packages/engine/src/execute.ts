@@ -1,6 +1,9 @@
 import type { Scenario, ScenarioNode } from "../../schema/src/scenario";
 import { validateGraph } from "../../schema/src/scenario";
 
+/**
+ * ランナーから通知する実行ライフサイクルイベント。
+ */
 export type ExecutionEvent =
   | { type: "run.started"; runId: string }
   | { type: "node.paused"; runId: string; nodeId: string }
@@ -8,8 +11,21 @@ export type ExecutionEvent =
   | { type: "node.completed"; runId: string; nodeId: string; durationMs: number }
   | { type: "node.failed"; runId: string; nodeId: string; message: string }
   | { type: "run.finished"; runId: string; status: "completed" | "failed" | "cancelled" };
+/**
+ * ノード操作の実行関数。条件ノードでは真偽値を返す。
+ */
 export type ExecuteAction = (node: ScenarioNode) => Promise<boolean | void>;
 
+/**
+ * 開始ノードから接続をたどり、シナリオを順次実行する。
+ * @param s - 実行対象シナリオ。
+ * @param action - 各ノードの操作を実行する関数。
+ * @param emit - 実行イベント通知先。
+ * @param runId - 実行識別子。
+ * @param beforeNode - ノード実行前のデバッグ制御。
+ * @param signal - 停止要求を受け取るシグナル。
+ * @throws グラフ検証またはノード実行に失敗した場合。
+ */
 export async function executeScenario(s: Scenario, action: ExecuteAction, emit: (e: ExecutionEvent) => void, runId = crypto.randomUUID(), beforeNode?: (node: ScenarioNode, notifyPaused: () => void) => Promise<void>, signal?: AbortSignal): Promise<void> {
   const problems = validateGraph(s);
   if (problems.length) throw new Error(problems.join("; "));
