@@ -10,6 +10,7 @@ export const locatorSchema = z.discriminatedUnion("strategy", [
   z.object({ strategy: z.literal("role"), role: z.string().min(1), name: z.string().optional() }),
 ]);
 
+// 全ノードに共通する識別子、表示位置、スクリーンショット設定。
 const base = { screenshot: z.boolean().optional(), id: z.string().min(1), label: z.string(), position: z.object({ x: z.number(), y: z.number() }) };
 const node = z.discriminatedUnion("type", [
   z.object({ ...base, type: z.literal("start"), config: z.object({}) }),
@@ -81,6 +82,7 @@ export function validateGraph(s: Scenario): string[] {
   }
   if (starts.length === 1) {
     const visited = new Set<string>();
+    // 探索中の経路と探索済みノードを区別して循環を検出する。
     const active = new Set<string>();
     let hasEnd = false;
     /**
