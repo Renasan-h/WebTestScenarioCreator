@@ -6,16 +6,19 @@ use tauri::{Emitter, Manager, State};
 
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
+/// シナリオ一覧をフロントエンドへ返すための情報。
 struct ScenarioEntry {
     path: String,
     name: String,
     category: String,
 }
 
+/// 対象パスがシナリオファイルの拡張子を持つか判定する。
 fn is_scenario_file(path: &std::path::Path) -> bool {
     path.extension().and_then(|extension| extension.to_str()).is_some_and(|extension| extension.eq_ignore_ascii_case("pflow"))
 }
 
+/// 管理フォルダーを再帰探索し、シナリオ情報を収集する。
 fn collect_scenario_files(
     base: &std::path::Path,
     folder: &std::path::Path,
@@ -53,6 +56,7 @@ fn collect_scenario_files(
 }
 
 #[tauri::command]
+/// 指定フォルダー内のシナリオ一覧を返すIPCコマンド。
 async fn list_scenario_files(directory: String) -> Result<Vec<ScenarioEntry>, String> {
     let base = std::fs::canonicalize(&directory).map_err(|error| error.to_string())?;
     if !base.is_dir() { return Err("ディレクトリを選択してください".into()); }
@@ -63,6 +67,7 @@ async fn list_scenario_files(directory: String) -> Result<Vec<ScenarioEntry>, St
 }
 
 #[tauri::command]
+/// 指定パスのシナリオを文字列として読み込む。
 async fn read_scenario_file(path: String) -> Result<String, String> {
     let file = std::path::Path::new(&path);
     if !is_scenario_file(file) { return Err(".pflow ファイルを選択してください".into()); }
@@ -70,12 +75,14 @@ async fn read_scenario_file(path: String) -> Result<String, String> {
 }
 
 #[tauri::command]
+/// 指定パスへシナリオの内容を書き込む。
 async fn write_scenario_file(path: String, content: String) -> Result<(), String> {
     let file = std::path::Path::new(&path);
     if !is_scenario_file(file) { return Err(".pflow ファイルのみ保存できます".into()); }
     std::fs::write(file, content).map_err(|error| error.to_string())
 }
 
+/// ファイル名やカテゴリ名に使用できない文字・予約名を検査する。
 fn valid_scenario_name(name: &str) -> Result<(), String> {
     let stem = name.split('.').next().unwrap_or("").to_ascii_uppercase();
     if name.is_empty() || name.trim() != name || name.ends_with('.') || name.starts_with('.')
@@ -86,6 +93,7 @@ fn valid_scenario_name(name: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// 分類の相対パスを解決し、管理フォルダー内にあることを確認する。
 fn category_path(base: &std::path::Path, category: &str) -> Result<std::path::PathBuf, String> {
     let mut folder = base.to_path_buf();
     if !category.is_empty() {
@@ -100,7 +108,9 @@ fn category_path(base: &std::path::Path, category: &str) -> Result<std::path::Pa
 }
 
 #[tauri::command]
+/// 空フォルダーを含むカテゴリ一覧を収集する。
 fn list_scenario_categories(directory: String) -> Result<Vec<String>, String> {
+    /// 探索深度を制限しながら子フォルダーを列挙する。
     fn visit(base: &std::path::Path, folder: &std::path::Path, depth: usize, result: &mut Vec<String>) -> Result<(), String> {
         if depth >= 8 || result.len() >= 2000 { return Ok(()); }
         for entry in std::fs::read_dir(folder).map_err(|e| e.to_string())? {
@@ -120,12 +130,14 @@ fn list_scenario_categories(directory: String) -> Result<Vec<String>, String> {
 }
 
 #[tauri::command]
+/// 指定分類の下に新規フォルダーを作成する。
 fn create_scenario_category(directory: String, category: String, name: String) -> Result<(), String> {
     valid_scenario_name(&name)?;
     let base = std::fs::canonicalize(directory).map_err(|e| e.to_string())?;
     std::fs::create_dir(category_path(&base, &category)?.join(name)).map_err(|e| e.to_string())
 }
 
+/// ルート直下の通常フォルダーであり、空であることを確認する。
 fn empty_root_category(directory: &str, category: &str) -> Result<std::path::PathBuf, String> {
     valid_scenario_name(category)?;
     let base = std::fs::canonicalize(directory).map_err(|e| e.to_string())?;
@@ -141,17 +153,19 @@ fn empty_root_category(directory: &str, category: &str) -> Result<std::path::Pat
 }
 
 #[tauri::command]
+/// 空カテゴリを削除する。非空の場合はエラーを返す。
 fn delete_scenario_category(directory: String, category: String) -> Result<(), String> {
     std::fs::remove_dir(empty_root_category(&directory, &category)?).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
+/// 空カテゴリの名前を変更する。同名フォルダーは上書きしない。
 fn rename_scenario_category(directory: String, category: String, name: String) -> Result<(), String> {
     valid_scenario_name(&name)?;
     let source = empty_root_category(&directory, &category)?;
     if category == name { return Ok(()); }
     let destination = source.with_file_name(name);
-    // Exclusive directory creation prevents replacing an existing category.
+    // 排他的にフォルダーを作成し、既存カテゴリの置き換えを防ぐ。
     std::fs::create_dir(&destination).map_err(|e| e.to_string())?;
     if let Err(e) = std::fs::remove_dir(&source) {
         let _ = std::fs::remove_dir(&destination);
@@ -161,6 +175,7 @@ fn rename_scenario_category(directory: String, category: String, name: String) -
 }
 
 #[tauri::command]
+/// 管理内の通常のシナリオファイルを削除する。
 fn delete_scenario_file(directory: String, path: String) -> Result<(), String> {
     let base = std::fs::canonicalize(directory).map_err(|e| e.to_string())?;
     let original = std::path::Path::new(&path);
@@ -175,6 +190,7 @@ fn delete_scenario_file(directory: String, path: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+/// シナリオを移動または名前変更し、移動後のパスを返す。同名ファイルは上書きしない。
 fn relocate_scenario_file(directory: String, path: String, category: String, name: Option<String>) -> Result<String, String> {
     let base = std::fs::canonicalize(directory).map_err(|e| e.to_string())?;
     let original = std::path::Path::new(&path);
@@ -196,7 +212,7 @@ fn relocate_scenario_file(directory: String, path: String, category: String, nam
         folder.join(source.file_name().ok_or("ファイル名がありません")?)
     };
     if destination == source { return Err("移動先または名前が現在と同じです".into()); }
-    // Exclusive creation prevents overwriting another scenario.
+    // 排他的に新規作成し、既存シナリオの上書きを防ぐ。
     let mut output = std::fs::OpenOptions::new().write(true).create_new(true).open(&destination).map_err(|e| format!("移動先を作成できません: {e}"))?;
     if let Err(e) = output.write_all(&bytes).and_then(|_| output.sync_all()) {
         drop(output);
@@ -212,6 +228,7 @@ fn relocate_scenario_file(directory: String, path: String, category: String, nam
 }
 
 #[derive(Default)]
+/// ランナープロセスと停止・終了処理の共有状態。
 struct RunnerState {
     child: Mutex<Option<Arc<Mutex<Child>>>>,
     stop_gate: Arc<Mutex<()>>,
@@ -221,9 +238,11 @@ struct RunnerState {
 }
 
 #[derive(Debug, PartialEq, Eq)]
+/// アプリ終了要求に対する処理方針。
 enum ExitDecision { Begin, Wait, Allow }
 
 impl RunnerState {
+    /// 終了要求の状態を更新し、後続処理を決定する。
     fn request_exit(&self) -> ExitDecision {
         use std::sync::atomic::Ordering::SeqCst;
         if self.shutdown_complete.load(SeqCst) { return ExitDecision::Allow; }
@@ -231,14 +250,16 @@ impl RunnerState {
         else { ExitDecision::Begin }
     }
 
+    /// 終了処理中の新規ランナー起動を拒否する。
     fn ensure_can_start(&self) -> Result<(), String> {
         if self.shutting_down.load(std::sync::atomic::Ordering::SeqCst) {
             Err("アプリ終了処理中です".into())
         } else { Ok(()) }
     }
 
-    // Publish the process with stdin detached: a concurrent stop can kill it
-    // without waiting for the initial write, and cannot send STOP before JSON.
+    // 標準入力を分離して登録することで、初期JSON送信を待たずに停止できる。
+    // また、JSONより先にSTOPが送信されることを防ぐ。
+    /// 初期入力を分離した状態でランナーを管理対象へ登録する。
     fn publish_runner(&self, active: &mut Option<Arc<Mutex<Child>>>, mut child: Child) -> Result<(Arc<Mutex<Child>>, std::process::ChildStdin), String> {
         let Some(input) = child.stdin.take() else {
             if let Err(error) = force_stop(&mut child) { eprintln!("Runner initialization cleanup failed: {error}"); }
@@ -250,6 +271,7 @@ impl RunnerState {
     }
 
     // Called with the active slot locked. Keep an unconfirmed process tracked.
+    /// 対象ランナーの終了を確認して管理状態を更新する。
     fn release_finished(&self, active: &mut Option<Arc<Mutex<Child>>>, child: &Arc<Mutex<Child>>) -> Result<(), String> {
         use std::sync::atomic::Ordering::SeqCst;
         if !active.as_ref().is_some_and(|current| Arc::ptr_eq(current, child)) { return Ok(()); }
@@ -261,6 +283,7 @@ impl RunnerState {
         Ok(())
     }
 
+    /// アプリ終了前にランナーの停止処理を行う。
     fn cleanup_for_exit(&self, grace: std::time::Duration) -> Result<(), String> {
         let child = self.child.lock().map(|slot| slot.clone()).map_err(|e| e.to_string());
         let result = child.and_then(|child| match child {
@@ -273,6 +296,7 @@ impl RunnerState {
 }
 
 #[tauri::command]
+/// デバッグ制御命令を受け付けるIPCコマンド。
 async fn debug_control(state: State<'_, RunnerState>, command: String) -> Result<(), String> {
     if command != "STEP" && command != "CONTINUE" { return Err("Invalid debug command".into()); }
     let child = state.child.lock().map_err(|e| e.to_string())?.clone().ok_or("実行中のシナリオがありません")?;
@@ -280,6 +304,7 @@ async fn debug_control(state: State<'_, RunnerState>, command: String) -> Result
         .await.map_err(|e| e.to_string())?
 }
 
+/// ランナーの標準入力へデバッグ命令を送信する。
 fn send_debug_command(child: Arc<Mutex<Child>>, command: &str) -> Result<(), String> {
     let mut input = child.lock().map_err(|e| e.to_string())?.stdin.take()
         .ok_or("制御入力が使用できません")?;
@@ -292,6 +317,7 @@ fn send_debug_command(child: Arc<Mutex<Child>>, command: &str) -> Result<(), Str
 }
 
 // Only terminate the child owned by this run, never a process selected by name.
+/// ランナープロセスの強制終了を試みる。
 fn force_stop(process: &mut Child) -> Result<(), String> {
     if process.try_wait().map_err(|e| e.to_string())?.is_some() { return Ok(()); }
     #[cfg(windows)]
@@ -311,10 +337,12 @@ fn force_stop(process: &mut Child) -> Result<(), String> {
     process.kill().map_err(|e| e.to_string())
 }
 
+/// 猶予時間内の正常停止を試み、必要に応じて強制停止する。
 fn stop_runner(child: Arc<Mutex<Child>>, grace: std::time::Duration) -> Result<(), String> {
     stop_runner_with_writer(child, grace, |input| input.write_all(b"STOP\n").and_then(|_| input.flush()))
 }
 
+/// 停止命令の送信処理を受け取り、猶予時間と終了状態を管理する。
 fn stop_runner_with_writer<F>(child: Arc<Mutex<Child>>, grace: std::time::Duration, write_stop: F) -> Result<(), String>
 where F: FnOnce(&mut std::process::ChildStdin) -> std::io::Result<()> + Send + 'static {
 
@@ -353,12 +381,14 @@ where F: FnOnce(&mut std::process::ChildStdin) -> std::io::Result<()> + Send + '
 }
 
 // Serialize all stop paths without holding the active-slot or child lock.
+/// 排他ロックにより停止要求を直列化する。
 fn serialized_stop(gate: &Mutex<()>, child: Arc<Mutex<Child>>, grace: std::time::Duration) -> Result<(), String> {
     let _guard = gate.lock().map_err(|e| e.to_string())?;
     stop_runner(child, grace)
 }
 
 #[tauri::command]
+/// ランナーの終了確認が残っているか返す。
 fn runner_cleanup_pending(state: State<'_, RunnerState>) -> Result<bool, String> {
     let mut active = state.child.lock().map_err(|e| e.to_string())?;
     if state.cleanup_pending.load(std::sync::atomic::Ordering::SeqCst) {
@@ -370,6 +400,7 @@ fn runner_cleanup_pending(state: State<'_, RunnerState>) -> Result<bool, String>
 }
 
 #[tauri::command]
+/// 実行中のシナリオの停止を要求するIPCコマンド。
 async fn stop_scenario(state: State<'_, RunnerState>) -> Result<(), String> {
     let child = state.child.lock().map_err(|e| e.to_string())?.clone()
         .ok_or("実行中のシナリオがありません")?;
@@ -385,6 +416,7 @@ async fn stop_scenario(state: State<'_, RunnerState>) -> Result<(), String> {
 }
 
 #[tauri::command]
+/// ランナーを起動し、シナリオ入力と実行イベントの中継を行う。
 async fn run_scenario(
     app: tauri::AppHandle,
     state: State<'_, RunnerState>,
@@ -503,6 +535,7 @@ async fn run_scenario(
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
+/// Tauriアプリを初期化し、IPCコマンドと終了処理を登録する。
 pub fn run() {
     tauri::Builder::default()
         .manage(RunnerState::default())
