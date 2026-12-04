@@ -3,8 +3,14 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { invoke } from "@tauri-apps/api/core";
 import type { Scenario } from "../../packages/schema/src/scenario";
 
+/**
+ * 一覧表示用のシナリオ情報。パス、内部名、分類を保持する。
+ */
 export type ScenarioEntry = { path: string; name: string; category: string };
 
+/**
+ * TOP画面に渡す状態と操作コールバック。
+ */
 type Props = {
   directory: string;
   onDirectoryChange: (directory: string) => void;
@@ -25,7 +31,16 @@ type Props = {
   onStop: () => void;
 };
 
+/**
+ * 分類ツリーの一階層。直下のシナリオと子分類を保持する。
+ */
 type CategoryBranch = { scenarios: ScenarioEntry[]; children: Map<string, CategoryBranch> };
+/**
+ * シナリオと空分類の一覧から表示用の階層ツリーを構築する。
+ * @param entries - シナリオ一覧。
+ * @param categories - 実フォルダーの分類一覧。
+ * @returns 表示用ツリーのルート。
+ */
 function categoryTree(entries: ScenarioEntry[], categories: string[]): CategoryBranch {
   const root: CategoryBranch = { scenarios: [], children: new Map() };
   for (const category of categories) {
@@ -46,9 +61,15 @@ function categoryTree(entries: ScenarioEntry[], categories: string[]): CategoryB
   }
   return root;
 }
+/**
+ * 子分類を含めたシナリオ件数を再帰的に集計する。
+ */
 function countCategory(branch: CategoryBranch): number {
   return branch.scenarios.length + [...branch.children.values()].reduce((count, child) => count + countCategory(child), 0);
 }
+/**
+ * 分類ツリーを再帰描画し、選択・ドラッグ・右クリックを処理する。
+ */
 function CategoryList({ branch, depth, selectedPath, onSelect, prefix, onMove, onContext, onCategoryContext, disabled }: { branch: CategoryBranch; depth: number; selectedPath: string | null; onSelect: (path: string) => void; prefix: string; onMove: (path: string, category: string) => void; onContext: (path: string, x: number, y: number) => void; onCategoryContext: (category: string, x: number, y: number) => void; disabled: boolean }) {
   return <>{branch.scenarios.map(entry => <button key={entry.path} className={"scenario-list-item" + (selectedPath === entry.path ? " is-selected" : "")} disabled={disabled} draggable={!disabled} onDragStart={e => { e.dataTransfer.setData("application/x-pflow", entry.path); e.dataTransfer.setData("text/plain", entry.path); e.dataTransfer.effectAllowed = "move"; }} onContextMenu={e => { e.preventDefault(); if (!disabled) onContext(entry.path, e.clientX, e.clientY); }} onClick={() => onSelect(entry.path)} title={entry.path} aria-label={entry.name} style={{ display: "flex", minWidth: 0, width: "100%" }}><span>◇</span><span style={{ flex: "1 1 50%", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{entry.name}</span><span title={entry.path.split(/[\\/]/).pop()} style={{ flex: "1 1 50%", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", opacity: 0.65, fontSize: "0.85em" }}>{entry.path.split(/[\\/]/).pop()}</span></button>)}
     {[...branch.children.entries()].sort(([a], [b]) => a.localeCompare(b, "ja")).map(([name, child]) => <details key={name} open={depth < 1} className="scenario-category">
@@ -58,6 +79,9 @@ function CategoryList({ branch, depth, selectedPath, onSelect, prefix, onMove, o
   </>;
 }
 
+/**
+ * シナリオ一覧、カテゴリ管理、実行操作を提供するTOP画面。
+ */
 export function ScenarioHome({ directory, onDirectoryChange, selectedPath, scenario, busy, cleanupPending, stopping, message, logs, errors, onSelect, onDeleted, onOpen, onEdit, onDebug, onRun, onStop }: Props) {
   const [entries, setEntries] = useState<ScenarioEntry[]>([]);
   const [categories, setCategories] = useState<string[]>([]);
@@ -95,6 +119,9 @@ export function ScenarioHome({ directory, onDirectoryChange, selectedPath, scena
 
   const tree = useMemo(() => categoryTree(allEntries.filter(entry => entry.name.toLocaleLowerCase().includes(query.toLocaleLowerCase()) || entry.category.toLocaleLowerCase().includes(query.toLocaleLowerCase())), categories), [allEntries, query, categories]);
 
+  /**
+   * ファイル操作中の状態を管理し、成功時に一覧更新、失敗時にエラー表示を行う。
+   */
   async function mutate(action: () => Promise<void>) {
     if (busy || changing || !directory) return;
     setChanging(true); setError("");
@@ -102,6 +129,12 @@ export function ScenarioHome({ directory, onDirectoryChange, selectedPath, scena
     catch (reason) { setError("変更失敗: " + String(reason)); }
     finally { setChanging(false); }
   }
+  /**
+   * 管理内のシナリオを移動または名前変更する。
+   * @param path - 移動元ファイルパス。
+   * @param category - 移動先分類。空文字はルート。
+   * @param name - 名前変更時の新しい名前。
+   */
   function move(path: string, category: string, name?: string) {
     const entry = entries.find(entry => entry.path === path);
     if (!entry) return;
@@ -112,6 +145,9 @@ export function ScenarioHome({ directory, onDirectoryChange, selectedPath, scena
       if (selectedPath === path) onSelect(next);
     });
   }
+  /**
+   * 管理フォルダー選択ダイアログを開く。
+   */
   async function pickDirectory() {
     if (busy) return;
     try {
