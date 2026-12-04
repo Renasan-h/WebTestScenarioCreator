@@ -17,12 +17,18 @@ import { ScenarioDebugger } from "./components/ScenarioDebugger";
 const nodeTypes = { scenario: ScenarioFlowNode };
 
 const stamp = () => new Date().toISOString();
+/**
+ * 開始・終了ノードを持つ新規シナリオを生成する。
+ */
 function fresh(): Scenario {
   return { schemaVersion: "1.0", metadata: { id: crypto.randomUUID(), name: "新しいシナリオ", createdAt: stamp(), updatedAt: stamp() }, settings: { browser: "edge", headless: false, timeoutMs: 10000, viewport: { width: 1280, height: 720 } }, variables: {}, nodes: [
     { id: crypto.randomUUID(), type: "start", label: "開始", position: { x: 120, y: 100 }, config: {} },
     { id: crypto.randomUUID(), type: "end", label: "終了", position: { x: 120, y: 300 }, config: {} },
   ], edges: [] };
 }
+/**
+ * シナリオのノードと接続をReact Flowの表示形式へ変換する。
+ */
 function toFlow(s: Scenario): { nodes: Node[]; edges: Edge[] } {
   return { nodes: s.nodes.map(n => ({ id: n.id, position: n.position, data: { label: n.label, kind: n.type, detail: nodeDetail(n) }, type: "scenario" })), edges: s.edges.map(e => ({ ...e })) };
 }
@@ -32,6 +38,9 @@ const actions: { type: ScenarioNode["type"]; name: string }[] = [
   { type: "condition", name: "条件分岐" },
   { type: "assertVisible", name: "表示確認" }, { type: "assertText", name: "文字列確認" },
 ];
+/**
+ * 指定された種類と座標から初期設定付きノードを生成する。
+ */
 function newNode(type: ScenarioNode["type"], position: { x: number; y: number }): ScenarioNode {
   const base = { id: crypto.randomUUID(), label: actions.find(a => a.type === type)?.name ?? type, position };
   switch (type) {
@@ -46,6 +55,9 @@ function newNode(type: ScenarioNode["type"], position: { x: number; y: number })
     case "end": return { ...base, type, config: {} };
   }
 }
+/**
+ * シナリオ管理、編集、実行、デバッグの状態と画面遷移を管理する。
+ */
 function Editor() {
   const flow = useReactFlow();
   const [theme, setTheme] = useState<"light" | "dark">(() => {
@@ -55,6 +67,9 @@ function Editor() {
     } catch { /* storage unavailable */ }
     return window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
   });
+  /**
+   * 表示テーマを変更する。
+   */
   function changeTheme(value: "light" | "dark") {
     setTheme(value);
     try { localStorage.setItem("scenario-theme", value); } catch { /* storage unavailable */ }
@@ -63,6 +78,9 @@ function Editor() {
   const [directory, setDirectory] = useState(() => {
     try { return localStorage.getItem("scenario-directory") ?? ""; } catch { return ""; }
   });
+  /**
+   * シナリオ管理フォルダーの設定を更新する。
+   */
   function changeDirectory(next: string) {
     setDirectory(next);
     setPath(null);
@@ -101,17 +119,26 @@ function Editor() {
   const historyLock = useRef(false);
   const dragStartPositions = useRef<Map<string, { x: number; y: number }> | null>(null);
   const dragRedoBackup = useRef<Scenario[]>([]);
+  /**
+   * 編集前の状態をUndo履歴へ記録する。
+   */
   function checkpoint() {
     if (historyLock.current) return;
     const state = snapshot();
     setUndoStack(stack => [...stack.slice(-99), state]);
     setRedoStack([]);
   }
+  /**
+   * 履歴に保存されたシナリオ状態を復元する。
+   */
   function restore(state: Scenario) {
     historyLock.current = true;
     replace(state);
     queueMicrotask(() => { historyLock.current = false; });
   }
+  /**
+   * 直前の編集状態へ戻す。
+   */
   function undo() {
     if (busy || !undoStack.length) return;
     const previous = undoStack[undoStack.length - 1];
@@ -121,6 +148,9 @@ function Editor() {
     restore(previous);
     setMessage("元に戻しました");
   }
+  /**
+   * 取り消した編集を再適用する。
+   */
   function redo() {
     if (busy || !redoStack.length) return;
     const next = redoStack[redoStack.length - 1];
@@ -130,6 +160,9 @@ function Editor() {
     restore(next);
     setMessage("やり直しました");
   }
+  /**
+   * 選択した編集対象をコピーする。
+   */
   function copySelected() {
     const selectedIds = new Set(nodes.filter(n => n.selected).map(n => n.id));
     if (selectedIds.size === 0 && selected) selectedIds.add(selected);
@@ -141,6 +174,9 @@ function Editor() {
     setClipboardReady(true);
     setMessage(copied.length + "個のノードと内部の接続をコピーしました");
   }
+  /**
+   * コピーした編集対象を貼り付ける。
+   */
   function paste() {
     if (busy || !clipboard.current.nodes.length) return;
     checkpoint();
@@ -189,6 +225,9 @@ function Editor() {
     }] }));
     setMessage("ノードを接続しました");
   }, [scenario, nodes, edges]);
+  /**
+   * 指定されたノードIDと接続IDを削除対象として処理する。
+   */
   function removeObjects(nodeIds: string[], edgeIds: string[] = []) {
     const removable = new Set(nodeIds.filter(id => scenario.nodes.some(n => n.id === id && n.type !== "start" && n.type !== "end")));
     const removeEdges = new Set(edgeIds);
@@ -200,11 +239,17 @@ function Editor() {
     if (selected && removable.has(selected)) setSelected(null);
     setMessage("選択したオブジェクトを削除しました");
   }
+  /**
+   * 現在の選択対象を削除する。
+   */
   function deleteSelection() {
     const nodeIds = nodes.filter(n => n.selected).map(n => n.id);
     if (nodeIds.length === 0 && selected) nodeIds.push(selected);
     removeObjects(nodeIds, edges.filter(e => e.selected).map(e => e.id));
   }
+  /**
+   * クリック座標と対象IDに応じたコンテキストメニューを開く。
+   */
   function openContextMenu(event: { preventDefault(): void; clientX: number; clientY: number }, nodeId?: string, edgeId?: string) {
     event.preventDefault();
     setContextMenu({
@@ -214,11 +259,17 @@ function Editor() {
       nodeId, edgeId,
     });
   }
+  /**
+   * ノードのドラッグ開始時の状態を記録する。
+   */
   function startNodeDrag() {
     dragStartPositions.current = new Map(nodes.map(node => [node.id, { ...node.position }]));
     dragRedoBackup.current = redoStack;
     checkpoint();
   }
+  /**
+   * ドラッグ終了時のノード位置を編集状態へ反映する。
+   */
   function endNodeDrag(_event: unknown, draggedNode: Node, draggedNodes: Node[]) {
     const before = dragStartPositions.current;
     dragStartPositions.current = null;
@@ -235,6 +286,9 @@ function Editor() {
       setMessage("ノードの移動を記録しました（Ctrl+Zで元に戻せます）");
     }
   }
+  /**
+   * React Flowから通知されたノード変更を処理する。
+   */
   function changeNodes(changes: NodeChange<Node>[]) {
     const allowed = changes.filter(change => change.type !== "remove" ||
       !scenario.nodes.some(node => node.id === change.id && (node.type === "start" || node.type === "end")));
@@ -251,6 +305,9 @@ function Editor() {
     }
     onNodesChange(allowed);
   }
+  /**
+   * React Flowから通知された接続変更を処理する。
+   */
   function changeEdges(changes: EdgeChange<Edge>[]) {
     if (changes.some(change => change.type === "remove")) {
       checkpoint();
@@ -260,6 +317,9 @@ function Editor() {
     onEdgesChange(changes);
   }
   useEffect(() => {
+    /**
+     * 編集画面のキーボードショートカットを処理する。
+     */
     function onKeyDown(e: KeyboardEvent) {
       const target = e.target as HTMLElement | null;
       if (target?.closest("input,textarea,select,[contenteditable=true]")) return;
@@ -279,14 +339,23 @@ function Editor() {
     return () => window.removeEventListener("keydown", onKeyDown);
   });
   const selectedNode = scenario.nodes.find(n => n.id === selected);
+  /**
+   * 現在の編集状態から保存・実行用シナリオを組み立てる。
+   */
   function snapshot(): Scenario {
     return { ...scenario, metadata: { ...scenario.metadata, updatedAt: stamp() },
       nodes: scenario.nodes.filter(n => nodes.some(ui => ui.id === n.id)).map(n => ({ ...n, position: nodes.find(ui => ui.id === n.id)!.position })),
       edges: edges.map(e => ({ id: e.id, source: e.source, target: e.target, sourceHandle: e.sourceHandle ?? undefined, targetHandle: e.targetHandle ?? undefined })) };
   }
+  /**
+   * シナリオとフロー表示の状態を置き換える。
+   */
   function replace(s: Scenario) {
     setScenario(s); const flow = toFlow(s); setNodes(flow.nodes); setEdges(flow.edges); setSelected(null);
   }
+  /**
+   * 指定種類のノードを編集フローへ追加する。
+   */
   function add(type: ScenarioNode["type"], at?: { x: number; y: number }) {
     setContextMenu(null);
     checkpoint();
@@ -317,15 +386,24 @@ function Editor() {
     setEdges(es => es.map(edge => ({ ...edge, selected: false })));
     setSelected(n.id);
   }
+  /**
+   * 指定ノードの設定変更を反映する。
+   */
   function editNode(update: ScenarioNode) {
     if (busy) return;
     checkpoint();
     setScenario(s => ({ ...s, nodes: s.nodes.map(n => n.id === update.id ? update : n) }));
     setNodes(ns => ns.map(n => n.id === update.id ? { ...n, data: { label: update.label, kind: update.type, detail: nodeDetail(update) } } : n));
   }
+  /**
+   * 選択対象の削除を処理する。
+   */
   function removeSelected() {
     if (selectedNode) removeObjects([selectedNode.id]);
   }
+  /**
+   * 指定パスのシナリオを読み込み、編集状態へ反映する。
+   */
   async function openScenarioAt(filePath: string) {
     const contents = await invoke<string>("read_scenario_file", { path: filePath });
     const loaded = scenarioSchema.parse(JSON.parse(contents));
@@ -336,6 +414,9 @@ function Editor() {
     setLogs([]);
     setMessage("読み込み完了: " + filePath);
   }
+  /**
+   * ファイル選択ダイアログからシナリオを読み込む。
+   */
   async function load() {
     try {
       const p = await open({ filters: [{ name: "Scenario", extensions: ["pflow"] }] });
@@ -344,6 +425,9 @@ function Editor() {
     } catch (e) { setMessage("読み込み失敗: " + String(e)); }
   }
   const [newScenarioFolder, setNewScenarioFolder] = useState("");
+  /**
+   * 現在のシナリオを検証し、指定された保存先へ書き込む。
+   */
   async function persist() {
     try {
       const s = snapshot(); const errors = validateGraph(s);
@@ -354,6 +438,9 @@ function Editor() {
       setPath(p); setScenario(s); setMessage("保存しました: " + p);
     } catch (e) { setMessage("保存失敗: " + String(e)); }
   }
+  /**
+   * 選択した形式のテストコードを生成して保存する。
+   */
   async function exportTest() {
     try {
       const isSelenium = exportTarget === "selenium";
@@ -367,6 +454,9 @@ function Editor() {
       setMessage((isSelenium ? "Selenium" : "Playwright") + "コードを出力しました: " + p);
     } catch (e) { setMessage("出力失敗: " + String(e)); }
   }
+  /**
+   * 記録されたブラウザ操作をシナリオへ追加する。
+   */
   function addRecorded(action: RecordedAction) {
     if (!recordingGraph.current) return;
     const next = appendRecordedAction(recordingGraph.current, action);
@@ -376,6 +466,9 @@ function Editor() {
   const stopRequested = useRef(false);
   const pendingStop = useRef<Promise<boolean> | null>(null);
   const runGeneration = useRef(0);
+  /**
+   * ランナーの終了状態を確認し、確認失敗時は再実行を制限する。
+   */
   async function refreshCleanup() {
     try {
       const pending = await invoke<boolean>("runner_cleanup_pending");
@@ -388,6 +481,9 @@ function Editor() {
       return undefined;
     }
   }
+  /**
+   * ブラウザ操作記録を開始し、ランナーのイベントを処理する。
+   */
   async function startRecording() {
     if (busy || cleanupPending || stopping) return;
     const s = snapshot();
@@ -418,6 +514,9 @@ function Editor() {
     } catch (e) { if (pendingStop.current) await pendingStop.current; setMessage(stopRequested.current ? "記録を停止しました: " + String(e) : "記録失敗: " + String(e)); }
     finally { unlisten?.(); await refreshCleanup(); recordingGraph.current = null; setBusy(false); setRecording(false); setStopping(false); }
   }
+  /**
+   * 通常実行またはデバッグ実行を開始する。
+   */
   async function run(debug = false) {
     if (busy || cleanupPending || stopping) return;
     const s = snapshot();
@@ -472,6 +571,9 @@ function Editor() {
     }
     finally { unlisten?.(); await refreshCleanup(); setBusy(false); setStopping(false); setDebugging(false); setPausedNode(null); }
   }
+  /**
+   * ランナーへステップ実行または続行命令を送信する。
+   */
   async function debugCommand(command: "STEP" | "CONTINUE") {
     if (!debugging || !pausedNode || stopping) return;
     try {
@@ -480,6 +582,9 @@ function Editor() {
       setMessage(command === "STEP" ? "1ステップ実行中" : "連続実行中");
     } catch (e) { setMessage("デバッグ操作失敗: " + String(e)); }
   }
+  /**
+   * 実行中のランナーの停止を要求する。
+   */
   async function stop() {
     if (stopping) return;
     if (!busy && cleanupPending) {
@@ -510,6 +615,9 @@ function Editor() {
     const accepted = await request;
     if (!accepted && pendingStop.current === request) pendingStop.current = null;
   }
+  /**
+   * 指定された設定項目を現在のシナリオ設定へ反映する。
+   */
   function updateSettings(patch: Partial<Scenario["settings"]>) {
     if (busy) return;
     checkpoint();
@@ -521,11 +629,17 @@ function Editor() {
     const startY = event.clientY;
     const startHeight = logHeight;
     const move = (e: PointerEvent) => setLogHeight(Math.max(72, Math.min(window.innerHeight * 0.55, startHeight + startY - e.clientY)));
+    /**
+     * 実行中のランナーの停止を要求する。
+     */
     const stop = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", stop); };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", stop, { once: true });
   }, [logHeight]);
   const displayNodes = nodes.map(n => ({ ...n, className: nodeStatus[n.id] ? "debug-node debug-node--" + nodeStatus[n.id] : undefined }));
+  /**
+   * 新規シナリオを生成し、編集画面へ切り替える。
+   */
   function createScenario(name?: string, category = "") {
     setNewScenarioFolder(name && directory ? [directory, category].filter(Boolean).join("/") : "");
     const next = fresh();
