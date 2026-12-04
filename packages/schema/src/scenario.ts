@@ -1,5 +1,8 @@
 import { z } from "zod";
 
+/**
+ * 要素検索方式ごとのロケーター検証スキーマ。
+ */
 export const locatorSchema = z.discriminatedUnion("strategy", [
   z.object({ strategy: z.literal("css"), value: z.string().min(1) }),
   z.object({ strategy: z.literal("testId"), value: z.string().min(1) }),
@@ -20,6 +23,9 @@ const node = z.discriminatedUnion("type", [
   z.object({ ...base, type: z.literal("wait"), config: z.object({ durationMs: z.number().int().nonnegative() }) }),
 ]);
 
+/**
+ * pflowファイルの構造と各設定値を検証するスキーマ。
+ */
 export const scenarioSchema = z.object({
   schemaVersion: z.literal("1.0"),
   metadata: z.object({ id: z.string().min(1), name: z.string().min(1), description: z.string().optional(), createdAt: z.string(), updatedAt: z.string() }),
@@ -28,11 +34,28 @@ export const scenarioSchema = z.object({
   nodes: z.array(node),
   edges: z.array(z.object({ id: z.string(), source: z.string(), target: z.string(), sourceHandle: z.string().optional(), targetHandle: z.string().optional() })),
 });
+/**
+ * 検証スキーマから導出したシナリオ型。
+ */
 export type Scenario = z.infer<typeof scenarioSchema>;
+/**
+ * シナリオ内の単一ノード。
+ */
 export type ScenarioNode = Scenario["nodes"][number];
+/**
+ * ノード間の接続情報。
+ */
 export type ScenarioEdge = Scenario["edges"][number];
+/**
+ * 要素検索条件の型。
+ */
 export type LocatorSpec = z.infer<typeof locatorSchema>;
 
+/**
+ * シナリオの接続構造、分岐、循環、到達可能性を検証する。
+ * @param s - 検証対象シナリオ。
+ * @returns 検出した問題の一覧。空配列は問題なし。
+ */
 export function validateGraph(s: Scenario): string[] {
   const errors: string[] = [];
   const ids = new Set(s.nodes.map(n => n.id));
@@ -60,6 +83,9 @@ export function validateGraph(s: Scenario): string[] {
     const visited = new Set<string>();
     const active = new Set<string>();
     let hasEnd = false;
+    /**
+     * 開始ノードから深さ優先で探索し、循環と到達可能性を調べる。
+     */
     function walk(id: string) {
       if (active.has(id)) { errors.push("Cycle detected"); return; }
       if (visited.has(id)) return;
