@@ -5,6 +5,7 @@ import { executeScenario } from "../packages/engine/src/execute";
 import { openBrowser, runAction } from "../packages/playwright-adapter/src/browser";
 import { attachRecorder } from "../packages/playwright-adapter/src/record";
 
+/** 標準入力またはファイルからシナリオを読み込み、実行・記録・デバッグを制御する。 */
 async function main() {
   const input = process.argv.includes("--stdin") ? createInterface({ input: process.stdin, crlfDelay: Infinity }) : null;
   const lines = input?.[Symbol.asyncIterator]();
@@ -16,6 +17,7 @@ async function main() {
   let finishing = false;
   let session: Awaited<ReturnType<typeof openBrowser>> | undefined;
   let closing: Promise<void> | undefined;
+  // ブラウザ終了処理を共有し、重複した終了要求をまとめる。
   const closeBrowser = () => {
     if (session) return closing ??= session.browser.close();
     return Promise.resolve();
@@ -32,6 +34,7 @@ async function main() {
   try {
     const raw = lines ? (await lines.next()).value ?? "" : await readFile(process.argv[2] ?? "", "utf8");
     const scenario = scenarioSchema.parse(JSON.parse(raw));
+    // 初期JSONの後は制御命令を受信する。EOFも停止として扱う。
     if (lines) {
       void (async () => {
         try {
