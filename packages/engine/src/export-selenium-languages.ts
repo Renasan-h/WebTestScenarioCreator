@@ -1,6 +1,7 @@
 import { validateGraph, type Scenario, type LocatorSpec } from "../../schema/src/scenario";
 import { locator, exportSeleniumTest } from "./export-selenium";
 
+/** 指定言語のSeleniumコードを生成する。 */
 export function exportSeleniumLanguage(s: Scenario, language: "typescript" | "python" | "java" | "javascript"): string {
   if (language === "javascript") return exportSeleniumTest(s);
   if (language === "typescript") return "export {};\n" + exportSeleniumTest(s);
@@ -14,6 +15,7 @@ export function exportSeleniumLanguage(s: Scenario, language: "typescript" | "py
     if (py) return expression.replace(/^By.css\(/, "(By.CSS_SELECTOR, ").replace(/^By.xpath\(/, "(By.XPATH, ");
     return expression.replace(/^By.css\(/, "By.cssSelector(");
   };
+  /** 接続順に操作文と条件分岐を出力する。 */
   function render(id: string, indent: string) {
     const n = s.nodes.find(node => node.id === id)!;
     const timeout = (n.type === "click" || n.type === "fill") ? n.config.timeoutMs : undefined;
