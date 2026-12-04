@@ -1,7 +1,12 @@
 import type { Scenario } from "../../schema/src/scenario";
 import { toRecordedNode, type RecordedAction } from "./record";
 
-/** Append a captured action to the existing linear flow, immediately before its end node. */
+/**
+ * 記録操作を既存フローの終了ノード直前に挿入する。
+ * @param s - 追加先シナリオ。
+ * @param action - 記録された操作。
+ * @returns ノードと接続を追加した新しいシナリオ。
+ */
 export function appendRecordedAction(s: Scenario, action: RecordedAction): Scenario {
   const start = s.nodes.find(n => n.type === "start");
   const end = s.nodes.find(n => n.type === "end");
