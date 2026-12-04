@@ -815,3 +815,48 @@ mod runner_stop_tests {
         assert_stopped(child, Duration::ZERO, true);
     }
 }
+
+
+#[cfg(test)]
+mod category_management_tests {
+    use super::*;
+    struct Workspace(std::path::PathBuf);
+    impl Workspace {
+        fn new() -> Self {
+            let path = std::env::temp_dir().join(format!("pflow-category-{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+            std::fs::create_dir(&path).unwrap();
+            Self(path)
+        }
+        fn directory(&self) -> String { self.0.to_string_lossy().into_owned() }
+    }
+    impl Drop for Workspace {
+        fn drop(&mut self) { let _ = std::fs::remove_dir_all(&self.0); }
+    }
+    #[test]
+    fn empty_category_can_be_renamed_and_deleted() {
+        let root = Workspace::new();
+        create_scenario_category(root.directory(), String::new(), "認証".into()).unwrap();
+        rename_scenario_category(root.directory(), "認証".into(), "検索".into()).unwrap();
+        assert!(!root.0.join("認証").exists());
+        assert!(root.0.join("検索").is_dir());
+        delete_scenario_category(root.directory(), "検索".into()).unwrap();
+        assert!(!root.0.join("検索").exists());
+    }
+    #[test]
+    fn category_operations_preserve_existing_files_and_reject_collisions() {
+        let root = Workspace::new();
+        for name in ["source", "target", "occupied"] {
+            create_scenario_category(root.directory(), String::new(), name.into()).unwrap();
+        }
+        let file = root.0.join("occupied").join("test.pflow");
+        std::fs::write(&file, b"original").unwrap();
+        assert!(rename_scenario_category(root.directory(), "source".into(), "target".into()).is_err());
+        assert!(rename_scenario_category(root.directory(), "occupied".into(), "renamed".into()).is_err());
+        assert!(delete_scenario_category(root.directory(), "occupied".into()).is_err());
+        assert!(delete_scenario_category(root.directory(), "../occupied".into()).is_err());
+        assert!(delete_scenario_category(root.directory(), String::new()).is_err());
+        assert!(root.0.join("source").is_dir());
+        assert!(root.0.join("target").is_dir());
+        assert_eq!(std::fs::read(file).unwrap(), b"original");
+    }
+}
