@@ -100,6 +100,7 @@ export function ScenarioHome({ directory, onDirectoryChange, selectedPath, scena
 
   useEffect(() => {
     if (!directory) { setEntries([]); setCategories([]); setError(""); return; }
+    // フォルダー変更後に古い非同期応答が一覧を上書きしないようにする。
     let cancelled = false;
     setLoading(true);
     void invoke<string[]>("list_scenario_categories", { directory }).then(result => { if (!cancelled) setCategories(Array.isArray(result) ? result : []); }).catch(() => { if (!cancelled) setCategories([]); });
@@ -110,6 +111,7 @@ export function ScenarioHome({ directory, onDirectoryChange, selectedPath, scena
     return () => { cancelled = true; };
   }, [directory, reload]);
 
+  // 管理一覧にない個別読込ファイルも選択中は表示する。
   const allEntries = useMemo(() => {
     if (selectedPath && !entries.some(entry => entry.path === selectedPath)) {
       return [{ path: selectedPath, name: scenario.metadata.name, category: "個別に開いたシナリオ" }, ...entries];
