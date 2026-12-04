@@ -3,6 +3,9 @@ import { resolve } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
 import type { Scenario, ScenarioNode, LocatorSpec } from "../../schema/src/scenario";
 
+/**
+ * 検索条件をPlaywrightのLocatorへ変換する。
+ */
 function locator(page: Page, l: LocatorSpec) {
   switch (l.strategy) {
     case "css": return page.locator(l.value);
@@ -11,6 +14,12 @@ function locator(page: Page, l: LocatorSpec) {
     case "role": return page.getByRole(l.role as Parameters<Page["getByRole"]>[0], { name: l.name });
   }
 }
+/**
+ * シナリオ設定に従ってブラウザとページを初期化する。
+ * @param s - ブラウザ設定を含むシナリオ。
+ * @returns 起動済みブラウザとページ。
+ * @throws 起動または初期化に失敗した場合。
+ */
 export async function openBrowser(s: Scenario): Promise<{ browser: Browser; page: Page }> {
   const browser = await chromium.launch(s.settings.browser === "edge"
     ? { channel: "msedge", headless: s.settings.headless }
@@ -29,6 +38,12 @@ export async function openBrowser(s: Scenario): Promise<{ browser: Browser; page
     throw error;
   }
 }
+/**
+ * 指定ノードのブラウザ操作を実行し、必要に応じてスクリーンショットを保存する。
+ * @param page - 操作対象ページ。
+ * @param node - 実行対象ノード。
+ * @returns 条件ノードの判定結果。それ以外はundefined。
+ */
 export async function runAction(page: Page, node: ScenarioNode): Promise<boolean | void> {
   let conditionResult: boolean | undefined;
   switch (node.type) {
