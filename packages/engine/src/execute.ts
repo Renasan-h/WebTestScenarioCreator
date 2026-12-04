@@ -30,9 +30,11 @@ export async function executeScenario(s: Scenario, action: ExecuteAction, emit: 
   const problems = validateGraph(s);
   if (problems.length) throw new Error(problems.join("; "));
   const nodes = new Map(s.nodes.map(n => [n.id, n]));
+  // 通常接続と条件分岐を分け、分岐先は判定結果で決定する。
   const next = new Map(s.edges.filter(e => e.sourceHandle !== "true" && e.sourceHandle !== "false").map(e => [e.source, e.target]));
   let id: string | undefined = s.nodes.find(n => n.type === "start")!.id;
   emit({ type: "run.started", runId });
+  // 停止要求を検出した時点で終了イベントを通知する。
   const stopped = () => {
     if (!signal?.aborted) return false;
     emit({ type: "run.finished", runId, status: "cancelled" });
