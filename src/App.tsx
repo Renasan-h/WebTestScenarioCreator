@@ -424,6 +424,7 @@ function Editor() {
       await openScenarioAt(p);
     } catch (e) { setMessage("読み込み失敗: " + String(e)); }
   }
+  // 新規シナリオの初回保存ダイアログに使用するフォルダー。
   const [newScenarioFolder, setNewScenarioFolder] = useState("");
   /**
    * 現在のシナリオを検証し、指定された保存先へ書き込む。
