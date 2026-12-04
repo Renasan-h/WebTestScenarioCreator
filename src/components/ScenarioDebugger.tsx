@@ -4,7 +4,13 @@ import type { Scenario } from "../../packages/schema/src/scenario";
 import { ScenarioFlowNode } from "./ScenarioFlowNode";
 
 const nodeTypes = { scenario: ScenarioFlowNode };
+/**
+ * デバッグ画面で扱うノードの実行状態。
+ */
 type Status = "running" | "passed" | "failed" | "paused" | "cancelled";
+/**
+ * デバッグ画面の表示状態と実行制御コールバック。
+ */
 type Props = {
   scenario: Scenario;
   nodes: Node[];
@@ -27,6 +33,9 @@ type Props = {
   onHome: () => void;
 };
 
+/**
+ * 実行フロー、進捗、ログとデバッグ操作を表示する。
+ */
 export function ScenarioDebugger({ scenario, nodes, edges, nodeStatus, runOutcome, pausedNode, busy, cleanupPending, debugging, stopping, logs, message, theme, onStart, onStep, onContinue, onStop, onEdit, onHome }: Props) {
   const counts = useMemo(() => ({
     passed: Object.values(nodeStatus).filter(s => s === "passed").length,
